@@ -219,10 +219,19 @@ function TimetablePage() {
   }, [slots, published, pendingChanges]);
   const publishMut = useMutation({
     mutationFn: async () => {
+      const todayDow = new Date().getDay();
+      if (
+        !slots.some((s) => s.day_of_week === todayDow) &&
+        !window.confirm("Today has no classes. Publishing will show \"Batch off today\" to all students. Continue?")
+      ) {
+        return false;
+      }
       const { error } = await supabase.rpc("publish_timetable");
       if (error) throw error;
+      return true;
     },
-    onSuccess: () => {
+    onSuccess: (done) => {
+      if (!done) return;
       toast.success("Timetable published — teachers, students and parents notified");
       qc.invalidateQueries({ queryKey: ["timetable-published"] });
       qc.invalidateQueries({ queryKey: ["day-changes"] });

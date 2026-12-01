@@ -88,7 +88,10 @@ function PortalHome() {
   const todayIdx = new Date().getDay();
   const dayChanges = changes.data ?? [];
   const bySlot = new Map(dayChanges.filter((c) => c.slot_id).map((c) => [c.slot_id as string, c]));
-  const regular = (slots.data ?? [])
+  // Daily timetable: last week's slots for this weekday stay hidden until today's Publish.
+  const pubIso = publishedAt.data ? localIso(new Date(publishedAt.data)) : null;
+  const publishedToday = pubIso === localIso(new Date());
+  const regular = (publishedToday ? (slots.data ?? []) : [])
     .filter((s) => s.day_of_week === todayIdx)
     .map((s) => {
       const c = bySlot.get(s.id);
@@ -126,8 +129,6 @@ function PortalHome() {
     }));
   const today = [...regular, ...extra].sort((a, b) => a.start.localeCompare(b.start));
   const upcoming = tests.data ?? [];
-  const pubIso = publishedAt.data ? localIso(new Date(publishedAt.data)) : null;
-  const publishedToday = pubIso === localIso(new Date());
 
 
   return (

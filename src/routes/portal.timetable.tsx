@@ -109,12 +109,16 @@ function PortalTimetable() {
 
 
       {data.length === 0 ? (
-        <PortalCard title="This week">
-          <p className="text-sm text-muted-foreground">Timetable will be updated soon.</p>
-        </PortalCard>
+        publishedToday ? (
+          <PortalCard title={DAYS[today]}>
+            <p className="text-sm text-muted-foreground">Batch off today.</p>
+          </PortalCard>
+        ) : null
       ) : (
         <div className="space-y-4">
           {DAYS.map((day, idx) => {
+            // Daily timetable: only today's published classes; older weekday slots stay hidden.
+            if (idx !== today || !publishedToday) return null;
             const slots = data.filter((s) => s.day_of_week === idx);
             if (slots.length === 0) {
               if (idx !== today || !publishedToday) return null;
