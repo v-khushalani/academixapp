@@ -35,4 +35,6 @@
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
+  <url><loc>https://academix.website/privacy</loc></url>
+  <url><loc>https://academix.website/terms</loc></url>
 </urlset>

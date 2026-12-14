@@ -58,7 +58,7 @@ export function PricingAdmin() {
 
   async function savePlan(p: CatalogPlan, patch: Partial<CatalogPlan>) {
     setBusy(true);
-    const { error } = await supabase.from("plan_catalog").update(patch).eq("id", p.id);
+    const { error } = await supabase.from("plan_catalog").update(patch as never).eq("id", p.id);
     setBusy(false);
     if (error) return toast.error(error.message);
     toast.success(`${p.name} catalog updated · institute settings unchanged`);

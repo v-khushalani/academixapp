@@ -107,6 +107,15 @@ export function MarketingShell({ children }: { children: ReactNode }) {
             <Link to="/guide" className="hover:text-foreground">
               Guide
             </Link>
+            <Link to="/privacy" className="hover:text-foreground">
+              Privacy
+            </Link>
+            <Link to="/terms" className="hover:text-foreground">
+              Terms
+            </Link>
+            <Link to="/delete-account" className="hover:text-foreground">
+              Delete account
+            </Link>
             <Link to="/login" className="hover:text-foreground">
               Sign in
             </Link>
