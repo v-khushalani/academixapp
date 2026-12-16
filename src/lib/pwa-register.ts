@@ -1,18 +1,7 @@
-// Single place that registers the offline service worker (/sw.js).
+// Single place that registers the static-asset service worker (/sw.js).
 // Never registers in dev, inside an iframe, or on editor preview hosts; there it removes any old copy.
+import { isPreviewHost } from "./pwa-policy";
 const SW_PATH = "/sw.js";
-
-function isPreviewHost(host: string): boolean {
-  const label = host.split(".")[0] ?? "";
-  const lovableDomain =
-    host.endsWith(".lovable.app") || host.endsWith(".gpt-eng.com") || host.endsWith(".gptengineer.run");
-  if (lovableDomain && /^(?:id-preview|preview)(?:-[a-z0-9]+)?--.+$/.test(label)) return true;
-  if (lovableDomain && /^project--.+-dev$/.test(label)) return true;
-  if (host === "lovableproject.com" || host.endsWith(".lovableproject.com")) return true;
-  if (host === "lovableproject-dev.com" || host.endsWith(".lovableproject-dev.com")) return true;
-  if (host === "beta.lovable.dev" || host.endsWith(".beta.lovable.dev")) return true;
-  return false;
-}
 
 function inIframe(): boolean {
   try {
@@ -45,16 +34,8 @@ export async function registerAppServiceWorker(): Promise<void> {
       await unregisterAppWorkers();
       return;
     }
-    const registration = await navigator.serviceWorker.register(SW_PATH, { scope: "/" });
-    // Keep the page the visitor is on available for the next offline open.
-    try {
-      const cache = await caches.open(`workbox-runtime-${registration.scope}`);
-      const path = window.location.pathname;
-      if (!(await cache.match(path))) await cache.add(path);
-    } catch {
-      // Best effort only.
-    }
+    await navigator.serviceWorker.register(SW_PATH, { scope: "/", updateViaCache: "none" });
   } catch {
-    // Offline support is optional; the app works without it.
+    // The online app remains usable if this browser refuses registration.
   }
 }

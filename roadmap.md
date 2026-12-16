@@ -13,3 +13,5 @@
 - [x] Tighten shared spacing, mobile safe areas, table layouts and dialog sizing without hiding real content.
 - [x] Remove training-only guidance while retaining labels, statuses, errors and financial/destructive confirmations.
 - [ ] Verify mobile, iPad and desktop layouts; authenticated screens require an available institute session.
+- [x] Address PWABuilder warnings with safe worker registration, real public-page screenshots and supported manifest fields; three safety tests pass and phone screens have no horizontal overflow.
+- [ ] Verify the warning fixes locally and deploy them to academix.website; confirm the live manifest and worker.

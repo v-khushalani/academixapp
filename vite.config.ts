@@ -16,12 +16,13 @@ export default defineConfig({
   vite: {
     plugins: [
       VitePWA({
-        // Offline worker only; the manifest is the hand-kept public/manifest.webmanifest.
+        // Static assets only; student records, pages and API responses are never cached.
         manifest: false,
         injectRegister: null, // src/lib/pwa-register.ts is the only registrar
         registerType: "autoUpdate",
         filename: "sw.js",
-        outDir: "dist/client",
+        // Vercel's final static folder differs from the editor/Cloudflare output.
+        outDir: process.env["VERCEL"] === "1" ? ".vercel/output/static" : "dist/client",
         devOptions: { enabled: false },
         workbox: {
           navigateFallback: null,
@@ -30,15 +31,12 @@ export default defineConfig({
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           runtimeCaching: [
             {
-              // Pages always come fresh from the network; the saved copy is only for no-signal opens.
-              urlPattern: ({ request, url }) =>
-                request.mode === "navigate" &&
-                !url.pathname.startsWith("/~oauth") &&
-                !url.pathname.startsWith("/api/"),
-              handler: "NetworkFirst",
+              urlPattern: ({ request }) => request.mode === "navigate",
+              handler: "NetworkOnly",
             },
             {
-              urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith("/assets/"),
+              urlPattern: ({ url, sameOrigin }) =>
+                sameOrigin && /^\/assets\/[^/]+-[a-zA-Z0-9_-]{8,}\.(js|css|woff2)$/.test(url.pathname),
               handler: "CacheFirst",
               options: { cacheName: "academix-assets", expiration: { maxEntries: 200 } },
             },
