@@ -14,4 +14,4 @@
 - [x] Remove training-only guidance while retaining labels, statuses, errors and financial/destructive confirmations.
 - [ ] Verify mobile, iPad and desktop layouts; authenticated screens require an available institute session.
 - [x] Address PWABuilder warnings with safe worker registration, real public-page screenshots and supported manifest fields; three safety tests pass and phone screens have no horizontal overflow.
-- [ ] Verify the warning fixes locally and deploy them to academix.website; confirm the live manifest and worker.
+- [x] Verify warning fixes locally and deploy to academix.website: live worker activated, manifest and both screenshots return 200, and phone login has no horizontal overflow or page errors.
