@@ -1,4 +1,3 @@
-import { todayISO } from "@/lib/dates";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -477,11 +476,12 @@ export function absentBatchLabel(absent: string[], present: string[]) {
 export const attendanceApi = {
   /** Per-batch status for a date: scheduled (published timetable) and marked counts. */
   async dayStatus(date: string) {
+    const dow = new Date(date + "T00:00:00").getDay();
     const [slots, att] = await Promise.all([
       supabase
         .from("timetable_published")
         .select("batch_id, subject, start_time, end_time")
-        .eq("date", date)
+        .eq("day_of_week", dow)
         .order("start_time"),
       supabase.from("attendance").select("batch_id").eq("date", date),
     ]);
@@ -688,7 +688,7 @@ export const dashboardApi = {
         .select("id", { count: "exact", head: true })
         .eq("approval_status", "enquiry")
         .gte("created_at", monthStart),
-      supabase.from("timetable_published").select("batch_id").eq("date", today),
+      supabase.from("timetable_published").select("batch_id").eq("day_of_week", dow),
       supabase.from("attendance").select("status, batch_id, student_id").eq("date", today),
       supabase
         .from("tests")
@@ -806,16 +806,16 @@ export const facultyApi = {
 
 // ---------- Timetable ----------
 export const timetableApi = {
-  async list(date: string = todayISO()) {
+  async list() {
     const { data, error } = await supabase
-      .from(date < todayISO() ? "timetable_published" : "timetable_slots")
+      .from("timetable_slots")
       .select(
         "*, batch:batches(id,name), faculty:faculty(id,full_name), room_ref:rooms(id,name,capacity)",
       )
-      .eq("date", date)
+      .order("day_of_week")
       .order("start_time");
     if (error) throw error;
-    return (data ?? []).map((s) => ({ ...s, created_at: "created_at" in s ? s.created_at : s.published_at, updated_at: "updated_at" in s ? s.updated_at : s.published_at }));
+    return data ?? [];
   },
   async create(input: TimetableSlotInsert) {
     return orThrow(await supabase.from("timetable_slots").insert(input).select().single());

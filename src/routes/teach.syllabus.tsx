@@ -1,4 +1,3 @@
-import { todayISO } from "@/lib/dates";
 import { createFileRoute, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -58,7 +57,7 @@ function TeachSyllabus() {
     queryFn: () => myFaculty(user?.id, user?.email),
     enabled: Boolean(user),
   });
-  const today = todayISO();
+  const today = new Date().getDay();
   const { data: allBatches = [] } = useQuery({
     queryKey: ["my-batches", faculty?.id],
     queryFn: () => myBatches(faculty!.id),

@@ -14,6 +14,4 @@
 - [x] Remove training-only guidance while retaining labels, statuses, errors and financial/destructive confirmations.
 - [ ] Verify mobile, iPad and desktop layouts; authenticated screens require an available institute session.
 - [x] Address PWABuilder warnings with safe worker registration, real public-page screenshots and supported manifest fields; three safety tests pass and phone screens have no horizontal overflow.
-- [x] Verify warning fixes locally and deploy to academix.website: live worker activated, manifest and both screenshots return 200, and phone login has no horizontal overflow or page errors.- [ ] Replace recurring timetable with exact dates; preserve past schedules and date-wise publication.
-- [ ] Add calendar selection and copy shortcuts; update teacher/family/attendance/device reads.
-- [ ] Test date isolation, draft visibility, copy and history; deploy to academix.website when verified.
+- [x] Verify warning fixes locally and deploy to academix.website: live worker activated, manifest and both screenshots return 200, and phone login has no horizontal overflow or page errors.

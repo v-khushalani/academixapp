@@ -2167,43 +2167,9 @@ export type Database = {
           },
         ]
       }
-      timetable_publish_days: {
-        Row: {
-          class_count: number
-          date: string
-          institute_id: string
-          published_at: string
-          published_by: string | null
-        }
-        ComputedFields: never
-        Insert: {
-          class_count?: number
-          date: string
-          institute_id: string
-          published_at?: string
-          published_by?: string | null
-        }
-        Update: {
-          class_count?: number
-          date?: string
-          institute_id?: string
-          published_at?: string
-          published_by?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "timetable_publish_days_institute_id_fkey"
-            columns: ["institute_id"]
-            isOneToOne: false
-            referencedRelation: "institutes"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       timetable_published: {
         Row: {
           batch_id: string | null
-          date: string
           day_of_week: number
           end_time: string
           faculty_id: string | null
@@ -2219,7 +2185,6 @@ export type Database = {
         ComputedFields: never
         Insert: {
           batch_id?: string | null
-          date: string
           day_of_week: number
           end_time: string
           faculty_id?: string | null
@@ -2234,7 +2199,6 @@ export type Database = {
         }
         Update: {
           batch_id?: string | null
-          date?: string
           day_of_week?: number
           end_time?: string
           faculty_id?: string | null
@@ -2282,7 +2246,6 @@ export type Database = {
         Row: {
           batch_id: string | null
           created_at: string
-          date: string
           day_of_week: number
           end_time: string
           faculty_id: string | null
@@ -2299,8 +2262,7 @@ export type Database = {
         Insert: {
           batch_id?: string | null
           created_at?: string
-          date: string
-          day_of_week?: number
+          day_of_week: number
           end_time: string
           faculty_id?: string | null
           id?: string
@@ -2315,7 +2277,6 @@ export type Database = {
         Update: {
           batch_id?: string | null
           created_at?: string
-          date?: string
           day_of_week?: number
           end_time?: string
           faculty_id?: string | null
@@ -2748,9 +2709,7 @@ export type Database = {
           primary_color: string
         }[]
       }
-      publish_timetable:
-        | { Args: Record<PropertyKey, never>; Returns: number }
-        | { Args: { _date: string }; Returns: number }
+      publish_timetable: { Args: Record<PropertyKey, never>; Returns: number }
       readmit_student: {
         Args: {
           _custom_amount?: number
@@ -2802,13 +2761,6 @@ export type Database = {
         Returns: Json
       }
       student_batch_ids: { Args: { _student_id: string }; Returns: string[] }
-      student_timetable_days: {
-        Args: { _from: string; _student_id: string; _to: string }
-        Returns: {
-          date: string
-          published_at: string
-        }[]
-      }
       student_timetable_published_at: {
         Args: { _student_id: string }
         Returns: string

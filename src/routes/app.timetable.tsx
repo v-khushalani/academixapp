@@ -51,8 +51,6 @@ import {
   type Band,
   type SlotRow,
 } from "@/lib/timetable/conflicts";
-import { todayISO, formatDate } from "@/lib/dates";
-import { offsetDate, dateWeekday } from "@/lib/timetable/dates";
 import { shareTableAsImage } from "@/lib/timetable/share-image";
 
 export const Route = createFileRoute("/app/timetable")({
@@ -62,12 +60,12 @@ export const Route = createFileRoute("/app/timetable")({
       {
         name: "description",
         content:
-          "Plan and publish classes for a specific date. Copy schedules and review dated history.",
+          "Plan the week once: drag a batch into a period, then drop the teacher and subject on it. Share today's sheet as an image.",
       },
       { property: "og:title", content: "Timetable — Academix" },
       {
         property: "og:description",
-        content: "Date-specific schedules, teacher sheets and class history.",
+        content: "One weekly plan; teacher day sheets and student class timetables come from it.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -83,9 +81,9 @@ const UNASSIGNED = "__none__";
 
 type Mode = "plan" | "day" | "today" | "class";
 const MODE_LABEL: Record<Mode, string> = {
-  plan: "Date plan",
+  plan: "Plan the week",
   day: "Day changes",
-  today: "Teacher sheet",
+  today: "Today — teachers",
   class: "Class timetable",
 };
 
@@ -93,16 +91,12 @@ const MODE_LABEL: Record<Mode, string> = {
 function TimetablePage() {
   const qc = useQueryClient();
   const { roles } = useAuth();
+  const canWrite = can("batch:write", roles);
   const [mode, setMode] = useState<Mode>("plan");
-  const [date, setDate] = useState(todayISO());
-  const canWrite = can("batch:write", roles) && date >= todayISO();
-  const day = dateWeekday(date);
-  const [copyFrom, setCopyFrom] = useState(offsetDate(todayISO(), -7));
-  const [copyTo, setCopyTo] = useState(offsetDate(todayISO(), 1));
 
   const { data: slots = [], isLoading } = useQuery({
-    queryKey: ["timetable", date],
-    queryFn: () => timetableApi.list(date) as Promise<SlotRow[]>,
+    queryKey: ["timetable"],
+    queryFn: () => timetableApi.list() as Promise<SlotRow[]>,
   });
   const { data: batches = [] } = useQuery({
     queryKey: ["batches"],
@@ -147,6 +141,12 @@ function TimetablePage() {
     [shift.start, shift.end, shift.period],
   );
 
+  const [day, setDay] = useState<number>(() => {
+    const d = new Date().getDay();
+    return d === 0 ? 1 : d;
+  });
+  const today = new Date().getDay() === 0 ? 1 : new Date().getDay();
+
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<TimetableSlot | null>(null);
   const [presets, setPresets] = useState<{
@@ -180,28 +180,19 @@ function TimetablePage() {
 
   // Draft vs what teachers/students currently see.
   const { data: published = [] } = useQuery({
-    queryKey: ["timetable-published", date],
+    queryKey: ["timetable-published"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("timetable_published").select("*").eq("date", date);
+      const { data, error } = await supabase.from("timetable_published").select("*");
       if (error) throw error;
       return data ?? [];
     },
   });
-  const { data: publishedDay } = useQuery({
-    queryKey: ["timetable-publish-day", date],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("timetable_publish_days").select("*").eq("date", date).maybeSingle();
-      if (error) throw error;
-      return data;
-    },
-  });
   const { data: pendingChanges = 0 } = useQuery({
-    queryKey: ["day-changes", "pending", date],
+    queryKey: ["day-changes", "pending"],
     queryFn: async () => {
       const { count, error } = await supabase
         .from("timetable_changes")
         .select("id", { count: "exact", head: true })
-        .eq("date", date)
         .is("published_at", null);
       if (error) throw error;
       return count ?? 0;
@@ -228,14 +219,14 @@ function TimetablePage() {
   }, [slots, published, pendingChanges]);
   const publishMut = useMutation({
     mutationFn: async () => {
-
+      const todayDow = new Date().getDay();
       if (
-        !slots.length &&
-        !window.confirm(`No classes on ${formatDate(date)}. Publish this date as a day off?`)
+        !slots.some((s) => s.day_of_week === todayDow) &&
+        !window.confirm("Today has no classes. Publishing will show \"Batch off today\" to all students. Continue?")
       ) {
         return false;
       }
-      const { error } = await supabase.rpc("publish_timetable", { _date: date });
+      const { error } = await supabase.rpc("publish_timetable");
       if (error) throw error;
       return true;
     },
@@ -243,11 +234,6 @@ function TimetablePage() {
       if (!done) return;
       toast.success("Timetable published — teachers, students and parents notified");
       qc.invalidateQueries({ queryKey: ["timetable-published"] });
-      qc.invalidateQueries({ queryKey: ["timetable-publish-day"] });
-      qc.invalidateQueries({ queryKey: ["portal-timetable"] });
-      qc.invalidateQueries({ queryKey: ["portal-tt-published"] });
-      qc.invalidateQueries({ queryKey: ["my-slots"] });
-      qc.invalidateQueries({ queryKey: ["attendance-day-status"] });
       qc.invalidateQueries({ queryKey: ["day-changes"] });
     },
     onError: (e: Error) => toast.error(e.message),
@@ -256,7 +242,7 @@ function TimetablePage() {
   const [confirmClear, setConfirmClear] = useState(false);
   const clearMut = useMutation({
     mutationFn: async () => {
-      const ids = slots.filter((s) => s.date === date).map((s) => s.id);
+      const ids = slots.filter((s) => s.day_of_week === day).map((s) => s.id);
       if (!ids.length) return;
       const { error } = await supabase.from("timetable_slots").delete().in("id", ids);
       if (error) throw error;
@@ -276,7 +262,7 @@ function TimetablePage() {
       : [{ id: UNASSIGNED, label: "Classroom 1", sub: "add rooms in Settings" }];
   }, [rooms]);
 
-  const daySlots = slots;
+  const daySlots = useMemo(() => slots.filter((s) => s.day_of_week === day), [slots, day]);
 
   function slotAt(colId: string, band: Band, list: SlotRow[]) {
     return list.find(
@@ -309,7 +295,6 @@ function TimetablePage() {
       if (!moving) return;
       const moved = {
         ...moving,
-        date,
         day_of_week: day,
         start_time: `${band.start}:00`,
         end_time: `${toHHMM(toMinutes(band.end))}:00`,
@@ -328,7 +313,6 @@ function TimetablePage() {
       updateMut.mutate({
         id: moving.id,
         patch: {
-          date: moved.date,
           day_of_week: moved.day_of_week,
           start_time: moved.start_time,
           end_time: moved.end_time,
@@ -344,8 +328,7 @@ function TimetablePage() {
       return;
     }
     const candidate = {
-      date,
-        day_of_week: day,
+      day_of_week: day,
       start_time: `${band.start}:00`,
       end_time: `${toHHMM(toMinutes(band.end))}:00`,
       batch_id: p.batchId,
@@ -458,36 +441,36 @@ function TimetablePage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  const nextDay = day === 6 ? 1 : day + 1;
   const copyMut = useMutation({
-    mutationFn: async ({ from, to }: { from: string; to: string }) => {
-      if (from === to) throw new Error("Choose two different dates");
-      const source = await timetableApi.list(from);
-      if (!source.length) throw new Error("No classes on the source date");
-      const existing = await timetableApi.list(to) as SlotRow[];
-      const candidates: Parameters<typeof timetableApi.create>[0][] = [];
-      for (const s of source) {
+    mutationFn: async () => {
+      const existing = slots.filter((s) => s.day_of_week === nextDay);
+      let made = 0;
+      for (const s of daySlots) {
         const candidate = {
-          date: to, day_of_week: dateWeekday(to), kind: s.kind,
-          start_time: s.start_time, end_time: s.end_time,
-          batch_id: s.batch_id, faculty_id: s.faculty_id, subject: s.subject,
-          room_id: s.room_id, room: s.room,
+          day_of_week: nextDay,
+          start_time: s.start_time,
+          end_time: s.end_time,
+          batch_id: s.batch_id,
+          faculty_id: s.faculty_id,
+          subject: s.subject,
+          room_id: s.room_id,
+          room: s.room,
         };
-        if (existing.some((x) => x.batch_id === s.batch_id && x.start_time === s.start_time && x.end_time === s.end_time && x.subject === s.subject && x.faculty_id === s.faculty_id && x.room_id === s.room_id && x.kind === s.kind)) continue;
-        if (findConflicts(candidate, existing).length) throw new Error("Copy conflicts with classes already on the destination date. Nothing was copied.");
-        candidates.push(candidate);
-        existing.push({ ...s, ...candidate, id: `copy-${candidates.length}` });
+        if (findConflicts(candidate, existing).length) continue;
+        await timetableApi.create(candidate);
+        existing.push({ ...(s as SlotRow), ...candidate, id: `tmp-${made}` });
+        made += 1;
       }
-      // One insert: a failed copy cannot leave half a schedule behind.
-      if (candidates.length) {
-        const { error } = await supabase.from("timetable_slots").insert(candidates);
-        if (error) throw error;
-      }
-      return { made: candidates.length, to };
+      return made;
     },
-    onSuccess: ({ made, to }) => {
+    onSuccess: (made) => {
       qc.invalidateQueries({ queryKey: ["timetable"] });
-      setDate(to);
-      toast.success(made ? `${made} classes copied to ${formatDate(to)} — draft only` : "These classes are already on that date");
+      toast.success(
+        made
+          ? `${made} class(es) copied to ${DAY_FULL[nextDay]}`
+          : `${DAY_FULL[nextDay]} already has these classes`,
+      );
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -495,8 +478,8 @@ function TimetablePage() {
   async function sharePlanImage() {
     const res = await shareTableAsImage(
       planRef.current,
-      `timetable-${date}`,
-      `${getInstitute().name || "Academy"} — ${formatDate(date)} timetable`,
+      `timetable-${DAY_LABEL[day].toLowerCase()}`,
+      `${getInstitute().name || "Academy"} — ${DAY_FULL[day]} timetable`,
     );
     if (res === "failed") toast.error("Could not create the image. Try again.");
     else if (res === "copied")
@@ -515,16 +498,16 @@ function TimetablePage() {
                 <span
                   className={`text-[11px] font-medium ${unpublished ? "text-destructive" : "text-muted-foreground"}`}
                 >
-                  {!publishedDay ? "Not published" : unpublished ? "Unpublished changes" : "Published"}
+                  {unpublished ? "Unpublished changes" : "All changes published"}
                 </span>
                 <Button
                   size="sm"
                   className="gap-1.5"
-                  disabled={(!unpublished && !!publishedDay) || publishMut.isPending || isLoading}
+                  disabled={!unpublished || publishMut.isPending}
                   onClick={() => publishMut.mutate()}
                 >
                   <Send className="h-4 w-4" />
-                  {publishMut.isPending ? "Publishing…" : slots.length ? "Publish date" : "Mark day off"}
+                  {publishMut.isPending ? "Publishing…" : "Publish"}
                 </Button>
                 <Button
                   size="sm"
@@ -571,15 +554,6 @@ function TimetablePage() {
         }
       />
       <PageBody>
-        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-2">
-          <Button size="sm" variant="outline" onClick={() => setDate(offsetDate(date, -1))}>Previous date</Button>
-          <Input aria-label="Timetable date" type="date" className="w-40" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
-          <Button size="sm" variant="outline" onClick={() => setDate(offsetDate(date, 1))}>Next date</Button>
-          <Button size="sm" variant="outline" onClick={() => setDate(todayISO())}>Today</Button>
-          <span className="text-xs text-muted-foreground">{DAY_FULL[day]} · {formatDate(date)}</span>
-        </div>
-        {publishedDay && date < todayISO() && <p className="mb-3 text-sm text-muted-foreground">Published history · {formatDate(date)} · {publishedDay.class_count} classes</p>}
-
         <div className="mb-4 inline-flex flex-wrap rounded-md border border-border bg-muted/40 p-0.5">
           {(Object.keys(MODE_LABEL) as Mode[]).map((m) => (
             <button
@@ -599,9 +573,9 @@ function TimetablePage() {
 
         {mode === "today" && (
           <TeacherDaySheet
-            slots={slots}
+            slots={slots.filter((s) => s.day_of_week === today)}
             faculty={faculty}
-            dayLabel={formatDate(date)}
+            dayLabel={DAY_FULL[today]}
           />
         )}
 
@@ -612,17 +586,32 @@ function TimetablePage() {
             rooms={rooms.map((r) => ({ id: r.id, name: r.name }))}
             batches={batches.map((b) => ({ id: b.id, name: b.name }))}
             canWrite={canWrite}
-            date={date}
           />
         )}
 
-        {mode === "class" && <ClassTimetable slots={slots} batches={batches} date={date} />}
+        {mode === "class" && <ClassTimetable slots={slots} batches={batches} />}
 
 
         {mode === "plan" && (
           <>
             {/* day + shift */}
             <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-2">
+              <div className="flex flex-wrap gap-1">
+                {DAY_ORDER.map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setDay(d)}
+                    className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                      day === d
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-muted/50 text-muted-foreground hover:bg-muted"
+                    }`}
+                  >
+                    {DAY_LABEL[d]}
+                  </button>
+                ))}
+              </div>
               <div className="inline-flex rounded-md border border-border p-0.5">
                 {(["morning", "evening"] as const).map((k) => (
                   <button
@@ -641,15 +630,16 @@ function TimetablePage() {
               </div>
 
               {canWrite && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button size="sm" variant="outline" disabled={copyMut.isPending} onClick={() => copyMut.mutate({ from: offsetDate(date, -1), to: date })}>Copy yesterday</Button>
-                  <Button size="sm" variant="outline" disabled={copyMut.isPending} onClick={() => copyMut.mutate({ from: offsetDate(date, -7), to: date })}>Copy last week</Button>
-                  <Input aria-label="Copy from date" type="date" className="w-40" value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)} />
-                  <Button size="sm" variant="outline" disabled={copyMut.isPending || !copyFrom || copyFrom === date} onClick={() => copyMut.mutate({ from: copyFrom, to: date })}>Copy from date</Button>
-                  <Input aria-label="Copy to date" type="date" className="w-40" value={copyTo} onChange={(e) => setCopyTo(e.target.value)} />
-                  <Button size="sm" variant="outline" disabled={copyMut.isPending || !slots.length || !copyTo || copyTo === date} onClick={() => copyMut.mutate({ from: date, to: copyTo })}><CopyPlus className="mr-1 h-4 w-4" />Copy to date</Button>
-                  <Button size="sm" onClick={() => { setEditing(null); setPresets({ day }); setDialogOpen(true); }}>Add class</Button>
-                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="gap-1.5"
+                  disabled={copyMut.isPending || daySlots.length === 0}
+                  onClick={() => copyMut.mutate()}
+                >
+                  <CopyPlus className="h-4 w-4" />
+                  Copy to {DAY_LABEL[nextDay]}
+                </Button>
               )}
             </div>
 
@@ -716,7 +706,8 @@ function TimetablePage() {
                           }}
                           caption={
                             <p className="border-b border-border bg-muted/30 px-3 py-1.5 text-[11px] text-muted-foreground">
-                              {formatDate(date)} · {DAY_FULL[day]}
+                              {DAY_FULL[day]} · drag a <b>batch</b> into an empty period, then drop
+                              a <b>teacher</b> and a <b>subject</b> on it. Drop a teacher on a <b>room name</b> to give them every class in that room. Clashes are blocked.
                             </p>
                           }
                         />
@@ -776,7 +767,6 @@ function TimetablePage() {
         onOpenChange={setDialogOpen}
         slot={editing}
         defaultDay={presets.day}
-        defaultDate={date}
         defaultStart={presets.start}
         defaultEnd={presets.end}
         defaultRoomId={presets.roomId}

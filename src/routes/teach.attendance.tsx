@@ -63,7 +63,7 @@ function TeachAttendance() {
   });
   const { data: todaySlots = [] } = useQuery({
     queryKey: ["my-slots-dow", faculty?.id, date],
-    queryFn: () => mySlots(faculty!.id, date),
+    queryFn: () => mySlots(faculty!.id, new Date(date + "T00:00:00").getDay()),
     enabled: Boolean(faculty?.id),
   });
   const todayIds = new Set(todaySlots.map((s) => s.batch_id).filter(Boolean) as string[]);
