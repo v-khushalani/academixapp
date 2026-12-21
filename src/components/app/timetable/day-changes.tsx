@@ -42,15 +42,16 @@ export function DayChanges({
   rooms,
   batches,
   canWrite,
+  date,
 }: {
   slots: SlotRow[];
   faculty: Person[];
   rooms: Named[];
   batches: Named[];
   canWrite: boolean;
+  date: string;
 }) {
   const qc = useQueryClient();
-  const [date, setDate] = useState(todayISO());
   const weekday = useMemo(() => new Date(`${date}T00:00:00`).getDay(), [date]);
 
   const { data: changes = [] } = useQuery({
@@ -61,9 +62,9 @@ export function DayChanges({
   const daySlots = useMemo(
     () =>
       slots
-        .filter((s) => s.day_of_week === weekday)
+        .filter((s) => s.date === date)
         .sort((a, b) => a.start_time.localeCompare(b.start_time)),
-    [slots, weekday],
+    [slots, date],
   );
 
   const bySlot = useMemo(() => {
@@ -78,7 +79,7 @@ export function DayChanges({
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["day-changes"] });
       qc.invalidateQueries({ queryKey: ["notifications"] });
-      toast.success("Saved — students and parents have been notified");
+      toast.success("Saved as draft — publish this date to notify students");
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -97,12 +98,6 @@ export function DayChanges({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-2">
-        <Input
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value || todayISO())}
-          className="h-9 w-[10.5rem]"
-        />
         <p className="text-xs text-muted-foreground">
           {DAY_FULL[weekday]} · {formatDate(date)}
         </p>

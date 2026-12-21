@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/dates";
 import { useMemo, useRef, useState } from "react";
 import { Image, Printer, Share2 } from "lucide-react";
 import { toast } from "sonner";
@@ -22,7 +23,7 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
  * The school-style timetable students/parents are used to:
  * days down the side, periods across the top, one batch at a time.
  */
-export function ClassTimetable({ slots, batches }: { slots: SlotRow[]; batches: Batch[] }) {
+export function ClassTimetable({ slots, batches, date }: { slots: SlotRow[]; batches: Batch[]; date: string }) {
   const [batchId, setBatchId] = useState<string>(() => batches[0]?.id ?? "");
   const activeId = batchId || batches[0]?.id || "";
   const batch = batches.find((b) => b.id === activeId);
@@ -51,12 +52,12 @@ export function ClassTimetable({ slots, batches }: { slots: SlotRow[]; batches: 
   function share() {
     const inst = getInstitute();
     const lines = [`*${inst.name || "Academy"} — ${batch?.name ?? "Batch"} timetable*`];
-    DAY_ORDER.forEach((d) => {
+    [new Date(`${date}T12:00:00`).getDay()].forEach((d) => {
       const day = rows
         .filter((s) => s.day_of_week === d)
         .sort((a, b) => a.start_time.localeCompare(b.start_time));
       if (!day.length) return;
-      lines.push(`\n*${DAY_FULL[d]}*`);
+      lines.push(`\n*${formatDate(date)}*`);
       day.forEach((s) => {
         const parts = [
           `${formatTime12(s.start_time)}–${formatTime12(s.end_time)}`,
@@ -130,7 +131,7 @@ export function ClassTimetable({ slots, batches }: { slots: SlotRow[]; batches: 
 
       {periods.length === 0 ? (
         <div className="rounded-lg border border-border bg-card p-8 text-center text-sm text-muted-foreground">
-          No classes scheduled for {batch?.name ?? "this batch"} yet — add them in the weekly plan.
+          No classes scheduled for {batch?.name ?? "this batch"} on this date.
         </div>
       ) : (
         <div ref={gridRef} className="overflow-x-auto rounded-xl border border-border bg-card">
@@ -156,10 +157,10 @@ export function ClassTimetable({ slots, batches }: { slots: SlotRow[]; batches: 
               </tr>
             </thead>
             <tbody>
-              {DAY_ORDER.map((d) => (
+              {[new Date(`${date}T12:00:00`).getDay()].map((d) => (
                 <tr key={d} className="border-t border-border">
                   <th className="sticky left-0 z-10 bg-card px-3 py-2 text-left text-xs font-semibold">
-                    {DAY_FULL[d].slice(0, 3)}
+                    {formatDate(date)}
                   </th>
                   {periods.map((p) => {
                     const s = cell(d, p);

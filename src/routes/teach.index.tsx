@@ -1,3 +1,4 @@
+import { todayISO } from "@/lib/dates";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { BookOpen, CalendarCheck, ClipboardList, Clock } from "lucide-react";
@@ -27,7 +28,7 @@ function TeachHome() {
     queryFn: () => myFaculty(user?.id, user?.email),
     enabled: Boolean(user),
   });
-  const day = new Date().getDay();
+  const day = todayISO();
   const { data: slots = [], isLoading } = useQuery({
     queryKey: ["my-slots", faculty?.id, day],
     queryFn: () => mySlots(faculty!.id, day),

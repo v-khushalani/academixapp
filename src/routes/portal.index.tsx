@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { attendanceStats, feeStats, portalApi } from "@/lib/api/portal";
 import { usePortalStudent, StatTile, PortalCard } from "@/components/portal/portal-shell";
-import { formatDate } from "@/lib/dates";
+import { formatDate, todayISO } from "@/lib/dates";
 
 
 export const Route = createFileRoute("/portal/")({
@@ -31,6 +31,7 @@ const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", 
 function PortalHome() {
   const { student, isLoading } = usePortalStudent();
   const id = student?.id;
+  const todayIso = todayISO();
 
   const attendance = useQuery({
     queryKey: ["portal-attendance", id],
@@ -48,19 +49,20 @@ function PortalHome() {
     enabled: !!id,
   });
   const slots = useQuery({
-    queryKey: ["portal-timetable", student?.id],
-    queryFn: () => portalApi.timetable(student?.id ?? null),
+    queryKey: ["portal-timetable", student?.id, todayIso],
+    queryFn: () => portalApi.timetable(student?.id ?? null, todayIso, todayIso),
+    refetchInterval: 30000,
     enabled: !!student,
   });
-  const todayIso = new Date().toISOString().slice(0, 10);
   const changes = useQuery({
     queryKey: ["portal-day-changes", student?.id, todayIso],
     queryFn: () => portalApi.dayChanges(student?.id ?? null, todayIso, todayIso),
     enabled: !!student,
   });
   const publishedAt = useQuery({
-    queryKey: ["portal-tt-published", student?.id],
-    queryFn: () => portalApi.timetablePublishedAt(student?.id ?? null),
+    queryKey: ["portal-tt-published", student?.id, todayIso],
+    queryFn: () => portalApi.timetablePublishedAt(student?.id ?? null, todayIso),
+    refetchInterval: 30000,
     enabled: !!student,
   });
   const tests = useQuery({
@@ -86,13 +88,11 @@ function PortalHome() {
   const rows = results.data ?? [];
   const last = rows[rows.length - 1];
   const todayIdx = new Date().getDay();
-  const dayChanges = changes.data ?? [];
+  const dayChanges = publishedAt.data ? (changes.data ?? []).filter((c) => !!c.published_at) : [];
   const bySlot = new Map(dayChanges.filter((c) => c.slot_id).map((c) => [c.slot_id as string, c]));
-  // Daily timetable: last week's slots for this weekday stay hidden until today's Publish.
-  const pubIso = publishedAt.data ? localIso(new Date(publishedAt.data)) : null;
-  const publishedToday = pubIso === localIso(new Date());
+  const publishedToday = !!publishedAt.data;
   const regular = (publishedToday ? (slots.data ?? []) : [])
-    .filter((s) => s.day_of_week === todayIdx)
+    .filter((s) => s.date === todayIso)
     .map((s) => {
       const c = bySlot.get(s.id);
       return {
@@ -166,15 +166,17 @@ function PortalHome() {
         title={`Today · ${DAYS[todayIdx]}`}
         action={
           <Link to="/portal/timetable" className="text-xs text-primary hover:underline">
-            Full week
+            Timetable
           </Link>
         }
       >
         {today.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            {publishedAt.isLoading
+            {publishedAt.isLoading || slots.isLoading
               ? "Loading…"
-              : publishedToday
+              : publishedAt.isError || slots.isError
+                ? "Could not load the timetable. Please try again."
+                : publishedToday
                 ? "Batch off today."
                 : "Today's timetable will be updated soon."}
           </p>
@@ -268,9 +270,6 @@ function PortalHome() {
   );
 }
 
-function localIso(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
 function kindLabel(kind?: string | null) {
   return kind === "test" ? "Test" : kind === "self_study" ? "Self-study" : null;
 }

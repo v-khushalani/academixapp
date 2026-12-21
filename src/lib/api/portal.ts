@@ -1,3 +1,5 @@
+import { todayISO } from "@/lib/dates";
+import { offsetDate } from "@/lib/timetable/dates";
 import { supabase } from "@/integrations/supabase/client";
 
 export type PortalStudent = {
@@ -87,24 +89,25 @@ export const portalApi = {
     return (data ?? []) as string[];
   },
 
-  /** When the institute last pressed Publish on the timetable (null = never). */
-  async timetablePublishedAt(studentId: string | null): Promise<string | null> {
+  async timetablePublishedAt(studentId: string | null, date: string = todayISO()): Promise<string | null> {
     if (!studentId) return null;
-    const { data, error } = await supabase.rpc("student_timetable_published_at", {
-      _student_id: studentId,
+    const { data, error } = await supabase.rpc("student_timetable_days", {
+      _student_id: studentId, _from: date, _to: date,
     });
     if (error) throw error;
-    return (data as string | null) ?? null;
+    return data?.[0]?.published_at ?? null;
   },
 
-  async timetable(studentId: string | null) {
+  async timetable(studentId: string | null, from = todayISO(), to = offsetDate(from, 13)) {
     const batchIds = await this.batchIds(studentId);
     if (batchIds.length === 0) return [];
     const { data, error } = await supabase
       .from("timetable_published")
       .select("*, room_ref:rooms(id,name,capacity), batch:batches(id,name)")
       .in("batch_id", batchIds)
-      .order("day_of_week")
+      .gte("date", from)
+      .lte("date", to)
+      .order("date")
       .order("start_time");
     if (error) throw error;
     const slots = data ?? [];
