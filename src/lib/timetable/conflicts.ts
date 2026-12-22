@@ -30,6 +30,7 @@ export function overlaps(aS: string, aE: string, bS: string, bE: string) {
 export type Candidate = {
   id?: string;
   day_of_week: number;
+  date?: string;
   start_time: string;
   end_time: string;
   room_id?: string | null;
@@ -52,7 +53,7 @@ export function findConflicts(candidate: Candidate, all: SlotRow[]): SlotRow[] {
   const rk = roomKey(candidate);
   return all.filter((s) => {
     if (s.id === candidate.id) return false;
-    if (s.day_of_week !== candidate.day_of_week) return false;
+    if (candidate.date ? s.date !== candidate.date : s.day_of_week !== candidate.day_of_week) return false;
     if (!overlaps(s.start_time, s.end_time, candidate.start_time, candidate.end_time)) return false;
     const sameRoom = Boolean(rk && roomKey(s) === rk) && !roomShareable(candidate, s);
     const sameFaculty = Boolean(
@@ -94,7 +95,7 @@ export function reconcile(slots: SlotRow[]): { clashes: Clash[]; badIds: Set<str
     for (let j = i + 1; j < slots.length; j++) {
       const a = slots[i];
       const b = slots[j];
-      if (a.day_of_week !== b.day_of_week) continue;
+      if (a.date !== b.date) continue;
       if (!overlaps(a.start_time, a.end_time, b.start_time, b.end_time)) continue;
 
       const pairs: { kind: Clash["kind"]; who: string }[] = [];
@@ -106,7 +107,7 @@ export function reconcile(slots: SlotRow[]): { clashes: Clash[]; badIds: Set<str
         pairs.push({ kind: "batch", who: a.batch?.name ?? "batch" });
 
       for (const p of pairs) {
-        const key = `${a.day_of_week}|${a.start_time}|${p.kind}|${p.who}`;
+        const key = `${a.date}|${a.start_time}|${p.kind}|${p.who}`;
         badIds.add(a.id);
         badIds.add(b.id);
         if (seen.has(key)) continue;

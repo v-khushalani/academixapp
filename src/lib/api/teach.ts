@@ -1,3 +1,5 @@
+import { todayISO } from "@/lib/dates";
+import { offsetDate } from "@/lib/timetable/dates";
 import { supabase } from "@/integrations/supabase/client";
 
 /** Faculty row linked to the signed-in auth user (falls back to email match). */
@@ -14,12 +16,12 @@ export async function myFaculty(userId?: string, email?: string | null) {
 }
 
 /** Timetable slots for a faculty on a given weekday (0=Sun). */
-export async function mySlots(facultyId: string, dayOfWeek: number) {
+export async function mySlots(facultyId: string, date: string) {
   const { data, error } = await supabase
     .from("timetable_published")
     .select("*, batch:batches(id,name), room_ref:rooms(id,name,capacity)")
     .eq("faculty_id", facultyId)
-    .eq("day_of_week", dayOfWeek)
+    .eq("date", date)
     .order("start_time");
   if (error) throw error;
   return data ?? [];
@@ -30,6 +32,7 @@ export async function myBatches(facultyId: string) {
   const { data, error } = await supabase
     .from("timetable_published")
     .select("batch:batches(id,name)")
+    .gte("date", offsetDate(todayISO(), -60))
     .eq("faculty_id", facultyId);
   if (error) throw error;
   const map = new Map<string, { id: string; name: string }>();
@@ -44,12 +47,13 @@ export async function myBatches(facultyId: string) {
  * Subjects a faculty actually teaches, per batch, taken from the timetable.
  * Used to keep a teacher inside their own subjects instead of the whole batch.
  */
-export async function mySubjectsByBatch(facultyId: string, dayOfWeek?: number) {
+export async function mySubjectsByBatch(facultyId: string, date?: string) {
   let q = supabase
     .from("timetable_published")
     .select("batch_id, subject")
     .eq("faculty_id", facultyId);
-  if (dayOfWeek !== undefined) q = q.eq("day_of_week", dayOfWeek);
+  if (date) q = q.eq("date", date);
+  else q = q.gte("date", offsetDate(todayISO(), -60));
   const { data, error } = await q;
   if (error) throw error;
   const map = new Map<string, Set<string>>();
@@ -67,6 +71,7 @@ export async function batchSubjects(batchId: string) {
   const { data, error } = await supabase
     .from("timetable_published")
     .select("subject")
+    .gte("date", offsetDate(todayISO(), -60))
     .eq("batch_id", batchId);
   if (error) throw error;
   const set = new Set<string>();

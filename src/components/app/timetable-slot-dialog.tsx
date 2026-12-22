@@ -27,6 +27,7 @@ import {
   type TimetableSlotInsert,
 } from "@/lib/api";
 import { Field as F } from "@/components/app/field";
+import { todayISO } from "@/lib/dates";
 import { formatTime12, toHHMM } from "@/lib/time";
 
 type Props = {
@@ -34,6 +35,7 @@ type Props = {
   onOpenChange: (v: boolean) => void;
   slot?: TimetableSlot | null;
   defaultDay?: number;
+  defaultDate?: string;
   defaultStart?: string;
   defaultEnd?: string;
   defaultRoomId?: string;
@@ -49,6 +51,7 @@ export function TimetableSlotDialog({
   onOpenChange,
   slot,
   defaultDay = 1,
+  defaultDate = todayISO(),
   defaultStart,
   defaultEnd,
   defaultRoomId,
@@ -58,6 +61,7 @@ export function TimetableSlotDialog({
   const sharedOn = useFeatures().isOn("study_sessions");
   const isEdit = Boolean(slot);
   const [f, setF] = useState<TimetableSlotInsert>({
+    date: defaultDate,
     day_of_week: defaultDay,
     start_time: "09:00",
     end_time: "10:00",
@@ -66,6 +70,7 @@ export function TimetableSlotDialog({
   useEffect(() => {
     if (slot)
       setF({
+        date: slot.date,
         day_of_week: slot.day_of_week,
         start_time: slot.start_time.slice(0, 5),
         end_time: slot.end_time.slice(0, 5),
@@ -77,7 +82,8 @@ export function TimetableSlotDialog({
       });
     else if (open)
       setF({
-        day_of_week: defaultDay,
+        date: defaultDate,
+    day_of_week: defaultDay,
         start_time: defaultStart ?? "09:00",
         end_time: defaultEnd ?? "10:00",
         room_id: defaultRoomId ?? undefined,
@@ -86,7 +92,7 @@ export function TimetableSlotDialog({
         kind: "class",
       });
     setExtraBatches([]);
-  }, [slot, open, defaultDay, defaultStart, defaultEnd, defaultRoomId, defaultFacultyId]);
+  }, [slot, open, defaultDate, defaultDay, defaultStart, defaultEnd, defaultRoomId, defaultFacultyId]);
 
   const [extraBatches, setExtraBatches] = useState<string[]>([]);
   const shared = f.kind === "test" || f.kind === "self_study";
@@ -156,22 +162,8 @@ export function TimetableSlotDialog({
               </SelectContent>
             </Select>
           </F>
-          <F label="Day">
-            <Select
-              value={String(f.day_of_week)}
-              onValueChange={(v) => setF({ ...f, day_of_week: Number(v) })}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {DAYS.map((d, i) => (
-                  <SelectItem key={i} value={String(i)}>
-                    {d}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <F label="Date">
+            <Input type="date" aria-label="Class date" value={f.date ?? defaultDate} readOnly />
           </F>
           <F label="Classroom">
             <Select

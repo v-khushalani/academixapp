@@ -99,9 +99,11 @@ export const Route = createFileRoute("/api/public/attendance/punch")({
         );
 
         const { data: slots, error: slotsError } = await supabaseAdmin
-          .from("timetable_slots")
-          .select("batch_id, day_of_week, start_time")
-          .eq("institute_id", device.institute_id);
+          .from("timetable_published")
+          .select("batch_id, date, start_time")
+          .eq("institute_id", device.institute_id)
+          .gte("date", new Date(Date.now() - MAX_PUNCH_AGE_MS).toISOString().slice(0, 10))
+          .lte("date", new Date(Date.now() + 86400000).toISOString().slice(0, 10));
         if (slotsError) {
           console.error("[attendance-device] timetable lookup failed", slotsError);
           return Response.json({ error: "Timetable lookup failed" }, { status: 503 });
@@ -111,7 +113,7 @@ export const Route = createFileRoute("/api/public/attendance/punch")({
         const firstSlot = new Map<string, string>();
         for (const s of slots ?? []) {
           if (!s.batch_id) continue;
-          const key = `${s.batch_id}:${s.day_of_week}`;
+          const key = `${s.batch_id}:${s.date}`;
           const cur = firstSlot.get(key);
           if (!cur || (s.start_time as string) < cur) firstSlot.set(key, s.start_time as string);
         }
@@ -136,18 +138,19 @@ export const Route = createFileRoute("/api/public/attendance/punch")({
             unknown++;
             continue;
           }
-          const date = when.toISOString().slice(0, 10);
+          const local = new Date(when.getTime() + 330 * 60000);
+          const date = local.toISOString().slice(0, 10);
           const key = `${studentId}:${date}`;
           if (seen.has(key)) continue; // first punch of the day wins
           seen.add(key);
 
           const batchId = batchOf.get(studentId) ?? null;
           let status: "present" | "late" = "present";
-          const start = batchId ? firstSlot.get(`${batchId}:${when.getDay()}`) : undefined;
+          const start = batchId ? firstSlot.get(`${batchId}:${date}`) : undefined;
           if (start) {
             const [h, m] = start.split(":").map(Number);
             const cutoff = h * 60 + m + LATE_GRACE_MIN;
-            if (when.getHours() * 60 + when.getMinutes() > cutoff) status = "late";
+            if (local.getUTCHours() * 60 + local.getUTCMinutes() > cutoff) status = "late";
           }
 
           let attendanceLookup = supabaseAdmin
