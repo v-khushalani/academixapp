@@ -63,6 +63,8 @@ export const LINKED_KEYS = [
   "portal-attendance",
   "portal-results",
   "student-dues",
+  "fee-ledger-context",
+  "exit-ledger",
   "group-overview",
   "report-revenue",
   "report-attendance",

@@ -19,5 +19,6 @@
 - [x] Add calendar selection and copy shortcuts; update teacher/family/attendance/device reads.
 - [ ] Test date isolation, draft visibility, copy and history; deploy to academix.website when verified.
 
-- [ ] Fix fixed batch total, discount calculation and safe adjustments to protected unpaid installments.
-- [ ] Verify discount regression cases and Sahil’s saved balances without changing his unconfirmed discount.
+- [x] Fix fixed batch total, discount calculation and safe adjustments to protected unpaid installments.
+- [x] Verify discount regression cases and Sahil’s saved balances without changing his unconfirmed discount; five formula tests and rollback-only database tests passed.
+- [ ] Verify signed-in discount editing and refreshed fee ledger on academix.website; saved test login rejected (400), and the custom-domain frontend deployment was not verified.
