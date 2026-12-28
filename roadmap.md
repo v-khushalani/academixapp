@@ -18,3 +18,6 @@
 - [x] Replace recurring timetable with exact dates; preserve past schedules and date-wise publication; past dates locked in the database.
 - [x] Add calendar selection and copy shortcuts; update teacher/family/attendance/device reads.
 - [ ] Test date isolation, draft visibility, copy and history; deploy to academix.website when verified.
+
+- [ ] Fix fixed batch total, discount calculation and safe adjustments to protected unpaid installments.
+- [ ] Verify discount regression cases and Sahil’s saved balances without changing his unconfirmed discount.
