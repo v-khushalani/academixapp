@@ -19,6 +19,7 @@ import { isOverdue, displayFeeStatus, daysToDue } from "@/lib/fees";
 import { openWhatsApp, parentPhone, renderTemplate } from "@/lib/whatsapp";
 import { logMessage } from "@/lib/api/messages";
 import { getInstitute, getTemplates } from "@/lib/academy-settings";
+import { feeTotals } from "@/lib/fee-totals";
 
 const inr = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
 const norm = (s: string) =>
@@ -113,17 +114,11 @@ export function FeeLedger({ fees, onCollect }: Props) {
       );
       if (ids.size === 0 && bills.length === 0) continue;
       const live = bills.filter(isLiveBill);
-      const billed = live.reduce((a, f) => a + Number(f.amount), 0);
-      const batchGross = [...ids].reduce(
-        (a, id) => a + Number(batchById.get(id)?.default_fee ?? 0),
-        0,
+      const { gross, discount, net } = feeTotals(
+        [...ids].map((id) => Number(batchById.get(id)?.default_fee ?? 0)),
+        Number(s.scholarship_percent ?? 0),
+        Number(s.discount ?? 0),
       );
-      const discount = Math.min(
-        batchGross,
-        (batchGross * Number(s.scholarship_percent ?? 0)) / 100 + Number(s.discount ?? 0),
-      );
-      const net = Math.max(billed, batchGross - discount);
-      const gross = net + discount;
       const paid = bills.reduce((a, f) => a + Number(f.amount_paid ?? 0), 0);
       const pending = live.reduce((a, f) => a + outstandingOf(f), 0);
       const overdueAmt = live.filter((f) => isOverdue(f)).reduce((a, f) => a + outstandingOf(f), 0);

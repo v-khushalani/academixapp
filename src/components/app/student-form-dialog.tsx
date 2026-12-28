@@ -35,6 +35,7 @@ import { openWhatsApp } from "@/lib/whatsapp";
 import { getInstitute } from "@/lib/academy-settings";
 import { CLASSES } from "@/lib/constants";
 import { batchesForClass } from "@/lib/class-match";
+import { feeTotals } from "@/lib/fee-totals";
 
 type Props = {
   open: boolean;
@@ -149,6 +150,12 @@ export function StudentFormDialog({ open, onOpenChange, student }: Props) {
     if (!batches) return [];
     return batchesForClass(batches, form.class);
   }, [batches, form.class]);
+
+  const feeSummary = feeTotals(
+    (batches ?? []).filter((b) => batchIds.includes(b.id)).map((b) => Number(b.default_fee)),
+    Number(form.scholarship_percent ?? 0),
+    Number(form.discount ?? 0),
+  );
 
   const mutation = useMutation({
     mutationFn: async (input: StudentInsert) => {
@@ -405,6 +412,11 @@ export function StudentFormDialog({ open, onOpenChange, student }: Props) {
                 onChange={(e) => setForm({ ...form, discount: Number(e.target.value) })}
               />
             </Field>
+            <div className="grid grid-cols-3 gap-2 rounded-md bg-muted p-3 text-sm sm:col-span-2">
+              <div>Total fee<p className="font-semibold">₹{feeSummary.gross.toLocaleString("en-IN")}</p></div>
+              <div>Discount<p className="font-semibold">−₹{feeSummary.discount.toLocaleString("en-IN")}</p></div>
+              <div>Net fee<p className="font-semibold">₹{feeSummary.net.toLocaleString("en-IN")}</p></div>
+            </div>
             <Field label="Status" className="sm:col-span-2">
               <Select
                 value={form.status ?? "active"}
