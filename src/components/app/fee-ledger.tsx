@@ -19,9 +19,9 @@ import { isOverdue, displayFeeStatus, daysToDue } from "@/lib/fees";
 import { openWhatsApp, parentPhone, renderTemplate } from "@/lib/whatsapp";
 import { logMessage } from "@/lib/api/messages";
 import { getInstitute, getTemplates } from "@/lib/academy-settings";
-import { feeTotals } from "@/lib/fee-totals";
+import { discountPreview, feeTotals } from "@/lib/fee-totals";
 
-const inr = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
+const inr = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 const norm = (s: string) =>
   s
     .normalize("NFKD")
@@ -33,6 +33,7 @@ const norm = (s: string) =>
 type Fee = {
   id: string;
   student_id: string;
+  batch_id: string | null;
   amount: number;
   amount_paid: number;
   due_date: string | null;
@@ -56,6 +57,7 @@ type Ledger = {
   parent_name: string | null;
   batchIds: string[];
   batchNames: string[];
+  review: number | null;
   gross: number;
   discount: number;
   net: number;
@@ -127,7 +129,9 @@ export function FeeLedger({ fees, onCollect }: Props) {
           .filter((f) => outstandingOf(f) > 0 && f.due_date)
           .map((f) => f.due_date as string)
           .sort()[0] ?? null;
+      const schedule = discountPreview(bills, net, net);
       out.push({
+        review: schedule.mismatch ? schedule.billed : null,
         id: s.id,
         name: s.full_name,
         admission_no: s.admission_no,
@@ -152,6 +156,7 @@ export function FeeLedger({ fees, onCollect }: Props) {
     const words = norm(q).split(" ").filter(Boolean);
     return rows.filter((r) => {
       if (batch !== "all" && !r.batchIds.includes(batch)) return false;
+      if (show === "review" && r.review === null) return false;
       if (show === "pending" && r.pending <= 0) return false;
       if (show === "overdue" && r.overdueAmt <= 0) return false;
       if (show === "cleared" && r.pending > 0) return false;
@@ -246,31 +251,9 @@ export function FeeLedger({ fees, onCollect }: Props) {
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        <Button
-          size="sm"
-          variant={batch === "all" ? "default" : "outline"}
-          onClick={() => setBatch("all")}
-          className="shrink-0"
-        >
-          All batches
-        </Button>
-        {batches.map((b) => (
-          <Button
-            key={b.id}
-            size="sm"
-            variant={batch === b.id ? "default" : "outline"}
-            onClick={() => setBatch(b.id)}
-            className="shrink-0"
-          >
-            {b.name}
-          </Button>
-        ))}
-      </div>
-
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Stat label="Students" value={String(visible.length)} />
-        <Stat label="Net fees" value={inr(totals.net)} />
+        <Stat label="Net batch fees" value={inr(totals.net)} />
         <Stat label="Discount given" value={inr(totals.discount)} />
         <Stat label="Paid" value={inr(totals.paid)} tone="text-success" />
         <Stat
@@ -290,12 +273,26 @@ export function FeeLedger({ fees, onCollect }: Props) {
             className="h-9 pl-8"
           />
         </div>
+        <Select value={batch} onValueChange={setBatch}>
+          <SelectTrigger aria-label="Batch" className="h-9 w-full sm:w-[180px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All batches</SelectItem>
+            {batches.map((b) => (
+              <SelectItem key={b.id} value={b.id}>
+                {b.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Select value={show} onValueChange={setShow}>
           <SelectTrigger className="h-9 w-full sm:w-[170px]">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All students</SelectItem>
+            <SelectItem value="review">Review schedule</SelectItem>
             <SelectItem value="pending">Has pending</SelectItem>
             <SelectItem value="overdue">Overdue only</SelectItem>
             <SelectItem value="cleared">Fully cleared</SelectItem>
@@ -304,17 +301,17 @@ export function FeeLedger({ fees, onCollect }: Props) {
       </div>
 
       <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full min-w-[860px] text-sm">
+        <table className="w-full min-w-[760px] text-sm">
           <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
             <tr>
               <th className="w-8 p-3" />
               <th className="p-3">Student</th>
-              <th className="p-3">Batch</th>
+
               <th className="p-3 text-right">Total fee</th>
               <th className="p-3 text-right">Discount</th>
-              <th className="p-3 text-right">Net</th>
-              <th className="p-3 text-right">Paid</th>
-              <th className="p-3 text-right">Pending</th>
+              <th className="p-3 text-right">Net batch fee</th>
+              <th className="p-3 text-right">Paid (all)</th>
+              <th className="p-3 text-right">Pending (all)</th>
               <th className="p-3">Status</th>
               <th className="p-3" />
             </tr>
@@ -322,14 +319,14 @@ export function FeeLedger({ fees, onCollect }: Props) {
           <tbody>
             {isLoading && (
               <tr>
-                <td colSpan={10} className="p-6 text-center text-muted-foreground">
+                <td colSpan={9} className="p-6 text-center text-muted-foreground">
                   Loading…
                 </td>
               </tr>
             )}
             {!isLoading && visible.length === 0 && (
               <tr>
-                <td colSpan={10} className="p-6 text-center text-muted-foreground">
+                <td colSpan={9} className="p-6 text-center text-muted-foreground">
                   No students match.
                 </td>
               </tr>
@@ -350,11 +347,10 @@ export function FeeLedger({ fees, onCollect }: Props) {
                   <td className="p-3">
                     <p className="font-medium">{r.name}</p>
                     <p className="text-xs text-muted-foreground">
-                      {r.admission_no}
-                      {r.phone ? ` · ${r.phone}` : ""}
+                      {r.batchNames.join(" + ") || r.admission_no}
                     </p>
                   </td>
-                  <td className="p-3 text-xs">{r.batchNames.join(" + ") || "—"}</td>
+
                   <td className="p-3 text-right">{inr(r.gross)}</td>
                   <td className="p-3 text-right text-muted-foreground">
                     {r.discount > 0 ? "−" + inr(r.discount) : "—"}
@@ -364,7 +360,13 @@ export function FeeLedger({ fees, onCollect }: Props) {
                   <td className="p-3 text-right font-semibold text-destructive">
                     {r.pending > 0 ? inr(r.pending) : "—"}
                   </td>
-                  <td className="p-3">{status(r)}</td>
+                  <td className="p-3">
+                    {r.review !== null ? (
+                      <Badge variant="secondary">Review schedule</Badge>
+                    ) : (
+                      status(r)
+                    )}
+                  </td>
                   <td className="p-3" onClick={(e) => e.stopPropagation()}>
                     <div className="flex justify-end gap-1">
                       <Button
@@ -378,7 +380,8 @@ export function FeeLedger({ fees, onCollect }: Props) {
                       <Button
                         size="icon"
                         variant="ghost"
-                        title="WhatsApp follow-up"
+                        title={r.review !== null ? "Review schedule first" : "WhatsApp follow-up"}
+                        disabled={r.review !== null}
                         onClick={() => followUp(r)}
                       >
                         <MessageCircle className="h-4 w-4 text-success" />
@@ -389,7 +392,16 @@ export function FeeLedger({ fees, onCollect }: Props) {
                 {open.has(r.id) && (
                   <tr className="bg-muted/20">
                     <td />
-                    <td colSpan={9} className="p-3">
+                    <td colSpan={8} className="p-3">
+                      <p className="mb-2 text-xs">
+                        {r.admission_no} {r.phone}
+                      </p>
+                      {r.review !== null && (
+                        <p className="mb-2 text-sm">
+                          Batch instalments total {inr(r.review)}. Check against the net fee of{" "}
+                          {inr(r.net)} before sending a reminder.
+                        </p>
+                      )}
                       {r.bills.length === 0 ? (
                         <p className="text-xs text-muted-foreground">No bills yet.</p>
                       ) : (
