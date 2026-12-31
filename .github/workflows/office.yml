@@ -1,0 +1,29 @@
+name: Office checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: npm install --prefix tests --no-save --no-package-lock --ignore-scripts @electric-sql/pglite@0.6.4
+      - run: node_modules/.bin/playwright install --with-deps chromium
+      - name: Lint changed sources
+        run: git diff --name-only -z --diff-filter=AM HEAD^ HEAD -- src tests | grep -zE '\.tsx?$' | grep -zvE '(^src/integrations/supabase/types.ts$|routeTree.gen.ts)' > /tmp/changed || true
+      - run: xargs -r -0 node_modules/.bin/eslint < /tmp/changed
+      - run: bash scripts/check-office.sh
