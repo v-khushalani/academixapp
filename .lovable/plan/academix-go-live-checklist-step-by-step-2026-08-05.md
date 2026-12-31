@@ -79,7 +79,7 @@ If step 4 lands you on the landing page again, Step 1 wasn't saved correctly —
 ## Step 7 — Clean up before real families arrive
 
 - Delete the `@academix.website` test accounts (Supabase → Authentication → Users) once testing passes, or keep 1 for support.
-- Change the owner password from `Test@1234` to a real one.
+- Change the owner password from `[private test credential]` to a real one.
 - Confirm no leftover demo students/batches in the admin lists.
 
 ---

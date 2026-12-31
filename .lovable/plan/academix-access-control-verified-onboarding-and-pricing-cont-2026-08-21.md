@@ -1,6 +1,6 @@
 # Academix — access control, verified onboarding, and pricing control
 
-Five workstreams. Test accounts (admin@ / teacher@ / student@ / parent@ / superadmin@academix.website, `test@123`) stay live for your audit and get removed in a later pass, so password sign-in stays available for now.
+Five workstreams. Test accounts (admin@ / teacher@ / student@ / parent@ / superadmin@academix.website, `[private test credential]`) stay live for your audit and get removed in a later pass, so password sign-in stays available for now.
 
 ## 1. Retire the old portal URLs properly
 

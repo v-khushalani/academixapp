@@ -20,7 +20,6 @@
 - [ ] Test date isolation, draft visibility, copy and history; deploy to academix.website when verified.
 
 - [x] Fix fixed batch total, discount calculation and safe adjustments to protected unpaid installments.
-- [x] Verify discount regression cases and Sahil’s saved balances without changing his unconfirmed discount; five formula tests and rollback-only database tests passed.
+- [x] Verify discount regression cases.
 - [ ] Verify signed-in discount editing and refreshed fee ledger on academix.website; saved test login rejected (400), and the custom-domain frontend deployment was not verified.
-
-- [ ] Reconcile Reet Kaur Gujral’s ₹16,000 protected installments against ₹18,000 current batch fee; waiting for the owner to choose discount recognition or adding ₹2,000 to unpaid fees. No change made.
+- [ ] Reconcile disputed instalments with signed office records in the private support system.

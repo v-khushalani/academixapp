@@ -32,7 +32,7 @@ One test institute on the Free plan plus five accounts, all `@academix.website` 
 | `parent@academix.website`  | Parent (family portal)                        |
 
 
-The institute gets a minimal working spine so the portals aren't empty: one course, one batch with a fee, one classroom, one timetable slot, the faculty linked to the batch, and the student enrolled with the parent linked. Existing all accounts should be deleted before creating fresh ones. Password: Test@1234
+The institute gets a minimal working spine so the portals aren't empty: one course, one batch with a fee, one classroom, one timetable slot, the faculty linked to the batch, and the student enrolled with the parent linked. Existing all accounts should be deleted before creating fresh ones. Password: [private test credential]
 
 ## 4. Log in as each account and fix what's broken
 

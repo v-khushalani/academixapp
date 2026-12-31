@@ -12,7 +12,7 @@ You will sign back in with `superadmin@academix.website` afterwards; your Google
 
 ## 2. Test accounts
 
-Password for all five: `test@123`. Emails pre-confirmed so no email link is needed.
+Password for all five: `[private test credential]`. Emails pre-confirmed so no email link is needed.
 
 | Email | Role | Lands on |
 | --- | --- | --- |

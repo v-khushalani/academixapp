@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
-export const DEMO_PASSWORD = process.env.E2E_PASSWORD ?? "test@123";
+export const DEMO_PASSWORD = process.env.E2E_PASSWORD;
 export const DEMO = {
   admin: { email: "admin.alpha@academix.com", loginPath: "/login", home: "/app" },
   proAdmin: { email: "admin.beta@academix.com", loginPath: "/login", home: "/app" },
@@ -9,6 +9,7 @@ export const DEMO = {
 } as const;
 
 export async function login(page: Page, who: keyof typeof DEMO) {
+  if (!DEMO_PASSWORD) throw new Error("Set E2E_PASSWORD for an isolated test tenant");
   const cfg = DEMO[who];
   await page.goto(cfg.loginPath, { waitUntil: "networkidle" });
   // Wait for hydration: before it, the form submits natively and never signs in.

@@ -15,7 +15,7 @@ Sign-in is Google-only today, which is why the requested demo emails cannot log 
 - Turn on email + password sign-in alongside Google, and add an email/password form on `/login` under the Google button.
 - Google stays the default and the recommended path for real institutes; the password form is what makes demo and test accounts usable.
 
-Accounts created (password `test@123` for all):
+Accounts created (password `[private test credential]` for all):
 
 | Role | Email |
 | --- | --- |

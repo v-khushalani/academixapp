@@ -2,8 +2,8 @@
 DO $$
 DECLARE s public.students%ROWTYPE; before_paid numeric; before_count int; before_adj int; before_dates jsonb; baseline numeric; actual numeric; old_pending numeric; test_id uuid;
 BEGIN
- SELECT * INTO s FROM public.students WHERE full_name='Sahil Suresh Batheja';
- IF NOT FOUND OR s.discount<>0 OR s.scholarship_percent<>0 THEN RAISE EXCEPTION 'Expected Sahil fixture with zero saved discount'; END IF;
+ SELECT * INTO s FROM public.students WHERE admission_no='SYNTHETIC-DISCOUNT-01' AND full_name='Regression Student';
+ IF NOT FOUND OR s.discount<>0 OR s.scholarship_percent<>0 THEN RAISE EXCEPTION 'Expected synthetic fixture with zero saved discount'; END IF;
  SELECT sum(amount_paid),sum(amount),count(*),jsonb_agg(jsonb_build_array(id,due_date,receipt_no,amount_paid) ORDER BY id) INTO before_paid,baseline,before_count,before_dates FROM public.fees WHERE student_id=s.id;
  SELECT count(*) INTO before_adj FROM public.fee_adjustments WHERE student_id=s.id;
  IF baseline<>46000 OR before_paid<>31000 THEN RAISE EXCEPTION 'Unexpected baseline'; END IF;
