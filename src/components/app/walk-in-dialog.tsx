@@ -2,11 +2,24 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { MessageCircle } from "lucide-react";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogDescription,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { batchesApi, enrollmentsApi, feesApi, studentsApi } from "@/lib/api";
 import { supabase } from "@/integrations/supabase/client";
 import { Slider } from "@/components/ui/slider";
@@ -21,11 +34,27 @@ const inr = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
 const empty = { name: "", phone: "", cls: "", batch: "", amount: "", mode: "Cash", first: "" };
 
 /** Front-desk walk-in: 4 fields → student + batch + first payment + receipt. */
-export function WalkInDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+export function WalkInDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+}) {
   const refresh = useRefreshLinked();
   const [f, setF] = useState(empty);
-  const [done, setDone] = useState<{ name: string; phone: string; amount: number; adm: string; batch: string } | null>(null);
-  const { data: batches = [] } = useQuery({ queryKey: ["batches"], queryFn: () => batchesApi.list(), enabled: open });
+  const [done, setDone] = useState<{
+    name: string;
+    phone: string;
+    amount: number;
+    adm: string;
+    batch: string;
+  } | null>(null);
+  const { data: batches = [] } = useQuery({
+    queryKey: ["batches"],
+    queryFn: () => batchesApi.list(),
+    enabled: open,
+  });
   const options = useMemo(() => batchesForClass(batches, f.cls), [batches, f.cls]);
   const batchFee = Number(batches.find((b) => b.id === f.batch)?.default_fee) || 0;
   const firstAmt = Math.min(Number(f.first) || Math.round(batchFee / 2), batchFee);
@@ -58,8 +87,11 @@ export function WalkInDialog({ open, onOpenChange }: { open: boolean; onOpenChan
         const bill = bills?.[0];
         if (bill && Number(bill.amount) !== first) {
           const { error } = await supabase.rpc("revise_installment", {
-            _fee_id: bill.id, _new_amount: first, _carry_forward: true,
-            _reason: "Custom split at admission", _mode: "next",
+            _fee_id: bill.id,
+            _new_amount: first,
+            _carry_forward: true,
+            _reason: "Custom split at admission",
+            _mode: "next",
           });
           if (error) toast.error(`Split not applied: ${error.message}`);
         }
@@ -76,7 +108,13 @@ export function WalkInDialog({ open, onOpenChange }: { open: boolean; onOpenChan
         if (!fee) throw new Error("Could not create fee");
         await feesApi.collect(fee.id, amount, f.mode);
       }
-      return { name: s.full_name, phone, amount, adm, batch: batches.find((b) => b.id === f.batch)?.name ?? "" };
+      return {
+        name: s.full_name,
+        phone,
+        amount,
+        adm,
+        batch: batches.find((b) => b.id === f.batch)?.name ?? "",
+      };
     },
     onSuccess: (r) => {
       toast.success("Student admitted");
@@ -97,7 +135,8 @@ export function WalkInDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   function submit(e: FormEvent) {
     e.preventDefault();
     if (!f.name.trim()) return void toast.error("Student name is required");
-    if (f.phone.replace(/\D/g, "").length < 10) return void toast.error("Enter a 10-digit parent phone");
+    if (f.phone.replace(/\D/g, "").length < 10)
+      return void toast.error("Enter a 10-digit parent phone");
     mut.mutate();
   }
 
@@ -113,6 +152,11 @@ export function WalkInDialog({ open, onOpenChange }: { open: boolean; onOpenChan
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{done ? "Admission done" : "Quick walk-in admission"}</DialogTitle>
+          <DialogDescription className="sr-only">
+            {done
+              ? "Review the admission and prepare a receipt."
+              : "Enter student details and choose a batch to record admission."}
+          </DialogDescription>
         </DialogHeader>
         {done ? (
           <div className="space-y-3">
@@ -120,9 +164,20 @@ export function WalkInDialog({ open, onOpenChange }: { open: boolean; onOpenChan
               <b>{done.name}</b> · {done.adm}
               {done.amount ? ` · ${inr(done.amount)} received` : ""}
             </p>
-            <p className="text-xs text-muted-foreground">Add remaining details later from the Students page.</p>
+            <p className="text-xs text-muted-foreground">
+              Add remaining details later from the Students page.
+            </p>
             <DialogFooter className="gap-2">
-              <Button variant="outline" onClick={() => { setF(empty); setDone(null); mut.reset(); }}>Next walk-in</Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setF(empty);
+                  setDone(null);
+                  mut.reset();
+                }}
+              >
+                Next walk-in
+              </Button>
               <Button className="gap-1.5" onClick={sendReceipt}>
                 <MessageCircle className="h-4 w-4" /> Send receipt on WhatsApp
               </Button>
@@ -132,28 +187,48 @@ export function WalkInDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           <form onSubmit={submit} className="space-y-3">
             <div className="space-y-1.5">
               <Label>Student name *</Label>
-              <Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus />
+              <Input
+                value={f.name}
+                onChange={(e) => setF({ ...f, name: e.target.value })}
+                autoFocus
+              />
             </div>
             <div className="space-y-1.5">
               <Label>Parent phone *</Label>
-              <Input inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+              <Input
+                inputMode="tel"
+                value={f.phone}
+                onChange={(e) => setF({ ...f, phone: e.target.value })}
+              />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Class</Label>
                 <Select value={f.cls} onValueChange={(v) => setF({ ...f, cls: v, batch: "" })}>
-                  <SelectTrigger><SelectValue placeholder="Class" /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Class" />
+                  </SelectTrigger>
                   <SelectContent>
-                    {GRADES.map((g) => <SelectItem key={g} value={g}>{g}</SelectItem>)}
+                    {GRADES.map((g) => (
+                      <SelectItem key={g} value={g}>
+                        {g}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
               <div className="space-y-1.5">
                 <Label>Batch</Label>
                 <Select value={f.batch} onValueChange={(v) => setF({ ...f, batch: v })}>
-                  <SelectTrigger><SelectValue placeholder="Batch" /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Batch" />
+                  </SelectTrigger>
                   <SelectContent>
-                    {options.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
+                    {options.map((b) => (
+                      <SelectItem key={b.id} value={b.id}>
+                        {b.name}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -190,20 +265,33 @@ export function WalkInDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Paid now (₹)</Label>
-                <Input type="number" min={0} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />
+                <Input
+                  type="number"
+                  min={0}
+                  value={f.amount}
+                  onChange={(e) => setF({ ...f, amount: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>Mode</Label>
                 <Select value={f.mode} onValueChange={(v) => setF({ ...f, mode: v })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
-                    {["Cash", "UPI", "Card", "Bank transfer"].map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+                    {["Cash", "UPI", "Card", "Bank transfer"].map((m) => (
+                      <SelectItem key={m} value={m}>
+                        {m}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
             </div>
             <DialogFooter>
-              <Button type="submit" disabled={mut.isPending}>{mut.isPending ? "Saving…" : "Admit student"}</Button>
+              <Button type="submit" disabled={mut.isPending}>
+                {mut.isPending ? "Saving…" : "Admit student"}
+              </Button>
             </DialogFooter>
           </form>
         )}
