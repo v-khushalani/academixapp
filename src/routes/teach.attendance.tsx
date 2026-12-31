@@ -97,31 +97,33 @@ function TeachAttendance() {
     });
     return m;
   }, [existing]);
+  useEffect(() => setMarks({}), [batchId, date]);
   const merged = { ...initial, ...marks };
 
   const save = useMutation({
     mutationFn: async () => {
-      const rows = roster.map((s) => ({
-        student_id: s.id,
-        batch_id: batchId,
-        date,
-        status: merged[s.id] ?? "present",
-        marked_by: user?.id ?? null,
-      }));
+      const rows = roster
+        .filter((s) => merged[s.id])
+        .map((s) => ({
+          student_id: s.id,
+          batch_id: batchId,
+          date,
+          status: merged[s.id],
+          marked_by: user?.id ?? null,
+        }));
       await attendanceApi.upsertMany(rows);
     },
     onSuccess: () => {
       toast.success("Attendance saved");
       qc.invalidateQueries({ queryKey: ["teach-att", batchId, date] });
       qc.invalidateQueries({ queryKey: ["attendance-day-status", date] });
+      qc.invalidateQueries({ queryKey: ["dashboard-summary"] });
       setMarks({});
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
   });
 
-  const presentCount = roster.filter((s) =>
-    ["present", "late"].includes(merged[s.id] ?? "present"),
-  ).length;
+  const presentCount = roster.filter((s) => ["present", "late"].includes(merged[s.id])).length;
 
   return (
     <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
@@ -161,8 +163,16 @@ function TeachAttendance() {
           onChange={(e) => setDate(e.target.value)}
         />
         <Button
+          variant="outline"
+          onClick={() =>
+            setMarks(Object.fromEntries(roster.map((s) => [s.id, "present" as const])))
+          }
+        >
+          All present
+        </Button>
+        <Button
           className="ml-auto gap-1.5"
-          disabled={!batchId || roster.length === 0 || save.isPending}
+          disabled={!batchId || !roster.some((s) => merged[s.id]) || save.isPending}
           onClick={() => save.mutate()}
         >
           <Save className="h-4 w-4" /> Save
@@ -170,7 +180,9 @@ function TeachAttendance() {
       </div>
 
       <p className="mt-3 text-xs text-muted-foreground">
-        {roster.length} students · {presentCount} present · {roster.length - presentCount} absent
+        {roster.length} students · {presentCount} present ·{" "}
+        {roster.filter((s) => merged[s.id] === "absent").length} absent ·{" "}
+        {roster.filter((s) => !merged[s.id]).length} unmarked
       </p>
 
       <div className="mt-3 space-y-2">
@@ -182,7 +194,7 @@ function TeachAttendance() {
           </p>
         )}
         {roster.map((s) => {
-          const st = merged[s.id] ?? "present";
+          const st = merged[s.id];
           return (
             <div
               key={s.id}

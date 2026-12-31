@@ -115,7 +115,9 @@ function AttendancePage() {
       await attendanceApi.upsertMany(rows);
     },
     onSuccess: () => {
-      toast.success("Attendance saved");
+      toast.success(
+        roster.every((s) => merged[s.id]) ? "Register complete" : "Partial register saved",
+      );
       const absIds = roster.filter((s) => merged[s.id] === "absent").map((s) => s.id);
       if (absIds.length) setQueueIds(absIds);
       qc.invalidateQueries({ queryKey: ["attendance", batchId, date] });
@@ -163,14 +165,14 @@ function AttendancePage() {
         kind: "attendance_absent",
         title: "Attendance alert",
         message: msg,
-        status: ok ? "sent" : "failed",
+        status: ok ? "draft" : "failed",
         recipient_name: s.full_name,
         recipient_phone: phone,
         student_id: s.id,
       },
     ]);
     if (!ok) toast.error("No parent/student phone on file.");
-    else if (g) attendanceApi.markNotified(g.absentIds).catch(() => {});
+    else toast.info("Confirm sending in Messages after you send the draft.");
     return ok;
   }
 
@@ -178,14 +180,13 @@ function AttendancePage() {
     <>
       <PageHeader
         title="Attendance"
-        
         actions={
           canWrite && roster.length > 0 ? (
             <Button
               size="sm"
               className="gap-1.5"
               onClick={() => saveMut.mutate()}
-              disabled={saveMut.isPending}
+              disabled={saveMut.isPending || !roster.some((s) => merged[s.id])}
             >
               <Save className="h-4 w-4" />
               Save
@@ -198,8 +199,8 @@ function AttendancePage() {
           pendingBatches.length > 0 ? (
             <div className="mb-4 rounded-lg border border-warning/50 bg-warning/10 p-4">
               <p className="text-sm font-semibold text-warning">
-                {pendingBatches.length} batch{pendingBatches.length === 1 ? "" : "es"} still
-                pending for {formatDate(date)}
+                {pendingBatches.length} batch{pendingBatches.length === 1 ? "" : "es"} still pending
+                for {formatDate(date)}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {pendingBatches.map((b) => {
@@ -212,7 +213,9 @@ function AttendancePage() {
                       onClick={() => setBatchId(b.id)}
                       className="h-auto flex-col items-start gap-0 py-1.5"
                     >
-                      <span className="font-semibold">Mark {b.name}</span>
+                      <span className="font-semibold">
+                        Mark {b.name} · {dayStatus.progress.get(b.id)}
+                      </span>
                       {slots[0] ? (
                         <span className="text-[11px] font-normal opacity-80">
                           {slots.map((s) => s.label).join(" · ")}
@@ -241,16 +244,18 @@ function AttendancePage() {
                 <SelectValue placeholder="Select batch" />
               </SelectTrigger>
               <SelectContent>
-                {[...pendingBatches, ...batches.filter((b) => !pendingBatches.includes(b))].map((b) => {
-                  const n = dayStatus?.marked.get(b.id) ?? 0;
-                  const sched = dayStatus?.scheduled.has(b.id);
-                  return (
-                    <SelectItem key={b.id} value={b.id}>
-                      {b.name}
-                      {n > 0 ? ` · ✓ Marked (${n})` : sched ? " · Pending" : ""}
-                    </SelectItem>
-                  );
-                })}
+                {[...pendingBatches, ...batches.filter((b) => !pendingBatches.includes(b))].map(
+                  (b) => {
+                    const n = dayStatus?.marked.get(b.id) ?? 0;
+                    const sched = dayStatus?.scheduled.has(b.id);
+                    return (
+                      <SelectItem key={b.id} value={b.id}>
+                        {b.name}
+                        {n > 0 ? ` · ✓ Marked (${n})` : sched ? " · Pending" : ""}
+                      </SelectItem>
+                    );
+                  },
+                )}
               </SelectContent>
             </Select>
           </div>
@@ -310,7 +315,7 @@ function AttendancePage() {
 
         <div className="mb-4 grid gap-3 sm:grid-cols-3">
           <Stat
-            label={`${batchName} · ${(dayStatus?.marked.get(batchId) ?? 0) > 0 ? "Saved" : "Not saved yet"}`}
+            label={`${batchName} · ${roster.filter((s) => merged[s.id]).length}/${roster.length} · ${(dayStatus?.marked.get(batchId) ?? 0) > 0 ? "Saved" : "Not saved yet"}`}
             value={String(roster.length)}
           />
           <Stat label="Present" value={String(present)} />
@@ -376,7 +381,6 @@ function AttendancePage() {
         open={Boolean(queueIds)}
         onOpenChange={(v) => !v && setQueueIds(null)}
         title={`${queueIds?.length ?? 0} absent today`}
-        
         items={(queueIds ?? []).flatMap((id) => {
           const s = roster.find((r) => r.id === id);
           return s ? [{ id, name: s.full_name, sub: batchName }] : [];

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { todayISO } from "@/lib/dates";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { MessageCircle, UserX } from "lucide-react";
 import {
@@ -22,18 +22,13 @@ import { logMessage } from "@/lib/api/messages";
  */
 export function AbsentAlerts() {
   const today = todayISO();
-  const qc = useQueryClient();
+
   const [dismissed, setDismissed] = useState(false);
 
   const { data: rows = [] } = useQuery({
     queryKey: ["absent-today", today],
     queryFn: () => attendanceApi.absenteesGrouped(today),
     refetchInterval: 60_000,
-  });
-
-  const notify = useMutation({
-    mutationFn: (ids: string[]) => attendanceApi.markNotified(ids),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["absent-today", today] }),
   });
 
   const pending = rows.filter((r) => !r.notified);
@@ -55,7 +50,7 @@ export function AbsentAlerts() {
         kind: "attendance_absent",
         title: "Attendance alert",
         message: msg,
-        status: ok ? "sent" : "failed",
+        status: ok ? "draft" : "failed",
         recipient_name: row.student?.full_name ?? null,
         recipient_phone: phone,
         student_id: row.student?.id ?? null,
@@ -65,7 +60,7 @@ export function AbsentAlerts() {
       toast.error(`No phone number on file for ${row.student?.full_name ?? "this student"}.`);
       return;
     }
-    notify.mutate(row.absentIds);
+    toast.info("Draft requested. Confirm sending in Messages.");
   }
 
   return (
@@ -85,7 +80,9 @@ export function AbsentAlerts() {
                 <span className="block truncate text-sm font-medium">
                   {r.student?.full_name ?? "Student"}
                 </span>
-                <span className="text-xs text-muted-foreground">{absentBatchLabel(r.absentBatches, r.presentBatches)}</span>
+                <span className="text-xs text-muted-foreground">
+                  {absentBatchLabel(r.absentBatches, r.presentBatches)}
+                </span>
               </span>
               <Button size="sm" variant="outline" className="gap-1.5" onClick={() => send(r)}>
                 <MessageCircle className="h-3.5 w-3.5 text-success" /> Send
@@ -96,15 +93,6 @@ export function AbsentAlerts() {
         <div className="flex gap-2">
           <Button variant="outline" className="flex-1" onClick={() => setDismissed(true)}>
             Later
-          </Button>
-          <Button
-            className="flex-1"
-            onClick={() => {
-              notify.mutate(pending.flatMap((r) => r.absentIds));
-              setDismissed(true);
-            }}
-          >
-            Mark all handled
           </Button>
         </div>
       </DialogContent>

@@ -15,7 +15,7 @@ export const Route = createFileRoute("/signup")({
       {
         name: "description",
         content:
-          "Set up your coaching institute on Academix in a minute. Free for 100 students, no card and no setup fee.",
+          "Set up your coaching institute on Academix in a minute. Start on the free plan with no card or setup fee.",
       },
       { property: "og:title", content: "Create your institute — Academix" },
       {
@@ -38,7 +38,11 @@ function SignupPage() {
       <div className="mx-auto w-full max-w-sm px-5 py-12 sm:py-16">
         <h1 className="text-2xl font-semibold tracking-tight">Create your institute</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          You become the owner of this institute workspace. Your data stays yours alone.
+          You become the owner.{" "}
+          <Link to="/pricing" className="underline">
+            Check the current free plan limits
+          </Link>{" "}
+          before importing your students.
         </p>
         <form
           className="mt-8 space-y-4"

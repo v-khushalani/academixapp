@@ -2,7 +2,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { getBrandedInstitute, type ReceiptPaper, type ReceiptTemplate } from "./academy-settings";
 import { receiptNo } from "./payments";
-import { useSaira } from "./pdf-font";
+import { loadSaira } from "./pdf-font";
 import { formatDate } from "./dates";
 
 export type ReceiptInput = {
@@ -96,7 +96,7 @@ export async function buildReceipt(
     format: targetPaper === "a4-two-up" ? "a4" : "a5",
     orientation: "portrait",
   });
-  const FONT = await useSaira(doc);
+  const FONT = await loadSaira(doc);
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
   const M = 10;
@@ -235,7 +235,7 @@ async function buildCompact(
     format: thermal ? [80, 160] : [148, 105],
     orientation: thermal ? "portrait" : "landscape",
   });
-  const FONT = await useSaira(doc);
+  const FONT = await loadSaira(doc);
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
   const M = 9;

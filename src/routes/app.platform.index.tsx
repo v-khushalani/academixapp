@@ -1,3 +1,5 @@
+import { Pipeline } from "@/components/app/platform/pipeline";
+import { Renewals } from "@/components/app/platform/renewals";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -64,6 +66,8 @@ function PlatformOverview() {
 
   return (
     <div className="space-y-5">
+      <Pipeline />
+      <Renewals institutes={institutes} />
       {/* Control tower — the four numbers that describe the whole network. */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi

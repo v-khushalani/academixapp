@@ -178,7 +178,31 @@ export function AppSidebar() {
         {base.length > 0 && (
           <SidebarGroup>
             <SidebarGroupContent>
-              <SidebarMenu>{base.map(renderItem)}</SidebarMenu>
+              {[
+                {
+                  label: "Daily work",
+                  keys: [
+                    "dashboard",
+                    "admissions",
+                    "students",
+                    "batches",
+                    "attendance",
+                    "fees",
+                    "messages",
+                  ],
+                },
+                { label: "Academics", keys: ["tests", "syllabus", "timetable", "materials"] },
+                { label: "Management", keys: ["reports", "faculty", "expenses", "settings"] },
+              ].map(({ label, keys }) => {
+                const items = keys.flatMap((k) => base.filter((n) => n.key === k));
+                if (!items.length) return null;
+                return (
+                  <div key={label}>
+                    {!collapsed && <SidebarGroupLabel>{label}</SidebarGroupLabel>}
+                    <SidebarMenu>{items.map(renderItem)}</SidebarMenu>
+                  </div>
+                );
+              })}
             </SidebarGroupContent>
           </SidebarGroup>
         )}

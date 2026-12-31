@@ -34,6 +34,7 @@ import {
   type Student,
 } from "@/lib/api";
 import { useRefreshLinked } from "@/hooks/use-refresh-linked";
+import { indiaDay } from "@/lib/office";
 import { useAuth } from "@/hooks/use-auth";
 import { can } from "@/lib/rbac";
 import { useServerFn } from "@tanstack/react-start";
@@ -73,7 +74,6 @@ function AdmissionsPage() {
     <>
       <PageHeader
         title="Admissions"
-        
         actions={
           canWrite ? (
             <Button size="sm" className="gap-1.5" onClick={() => setWalkIn(true)}>
@@ -111,6 +111,7 @@ function AdmissionsPage() {
 
 /* -------------------- Leads Kanban -------------------- */
 function LeadsBoard({ canWrite }: { canWrite: boolean }) {
+  const { user } = useAuth();
   const qc = useQueryClient();
   const { data = [], isLoading } = useQuery({
     queryKey: ["leads"],
@@ -129,11 +130,18 @@ function LeadsBoard({ canWrite }: { canWrite: boolean }) {
       lost: [],
     };
     data.forEach((l) => g[l.stage].push(l));
+    for (const list of Object.values(g))
+      list.sort((a, b) => (a.next_followup ?? "9999").localeCompare(b.next_followup ?? "9999"));
     return g;
   }, [data]);
 
   const stageMut = useMutation({
-    mutationFn: ({ id, stage }: { id: string; stage: Stage }) => leadsApi.updateStage(id, stage),
+    mutationFn: ({ id, stage }: { id: string; stage: Stage }) =>
+      leadsApi.update(id, {
+        stage,
+        ...(["lost", "enrolled"].includes(stage) ? { next_followup: null } : {}),
+      }),
+    onError: (e: Error) => toast.error(e.message),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["leads"] }),
   });
   const delMut = useMutation({
@@ -147,7 +155,19 @@ function LeadsBoard({ canWrite }: { canWrite: boolean }) {
   return (
     <div>
       <div className="mb-3 flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">{data.length} leads in the funnel</p>
+        <p className="text-sm text-muted-foreground">
+          {data.length} leads ·{" "}
+          {
+            data.filter(
+              (l) =>
+                l.next_followup &&
+                l.next_followup <= indiaDay() &&
+                !["lost", "enrolled"].includes(l.stage),
+            ).length
+          }{" "}
+          due · {data.length ? Math.round((100 * grouped.enrolled.length) / data.length) : 0}%
+          enrolled
+        </p>
         {canWrite && (
           <Button size="sm" className="gap-1.5" onClick={() => setOpen(true)}>
             <Plus className="h-4 w-4" />
@@ -198,6 +218,62 @@ function LeadsBoard({ canWrite }: { canWrite: boolean }) {
                         Interest: {l.course_interest}
                       </p>
                     )}
+                    <p className="mt-2 text-xs">
+                      {l.assigned_to === user?.id
+                        ? "Assigned to you"
+                        : l.assigned_to
+                          ? "Assigned"
+                          : "Unassigned"}{" "}
+                      · {l.next_followup ?? "No callback"}
+                    </p>
+                    {canWrite && (
+                      <details className="mt-2 text-xs">
+                        <summary className="cursor-pointer text-primary">
+                          Callback history &amp; assignment
+                        </summary>
+                        <p className="whitespace-pre-wrap">{l.notes}</p>
+                        <form
+                          className="space-y-2"
+                          onSubmit={async (e) => {
+                            e.preventDefault();
+                            const form = e.currentTarget;
+                            const values = new FormData(form);
+                            try {
+                              await leadsApi.update(l.id, {
+                                assigned_to: user?.id,
+                                next_followup: String(values.get("next") || "") || null,
+                                notes: [l.notes, indiaDay() + " · " + values.get("outcome")]
+                                  .filter(Boolean)
+                                  .join("\n"),
+                              });
+                              form.reset();
+                              await qc.invalidateQueries({ queryKey: ["leads"] });
+                              toast.success("Callback saved");
+                            } catch {
+                              toast.error("Could not save callback");
+                            }
+                          }}
+                        >
+                          <Input
+                            name="outcome"
+                            aria-label="Call outcome"
+                            required
+                            placeholder="Outcome or reason lost"
+                          />
+                          {!["enrolled", "lost"].includes(l.stage) && (
+                            <Input
+                              aria-label="Next call"
+                              type="date"
+                              name="next"
+                              required
+                              min={indiaDay()}
+                              defaultValue={l.next_followup ?? ""}
+                            />
+                          )}
+                          <Button size="sm">Assign to me &amp; save</Button>
+                        </form>
+                      </details>
+                    )}
                     {canWrite && (
                       <Select
                         value={l.stage}
@@ -229,9 +305,10 @@ function LeadsBoard({ canWrite }: { canWrite: boolean }) {
 
 function LeadDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const qc = useQueryClient();
+  const { user } = useAuth();
   const [f, setF] = useState<LeadInsert>({ full_name: "", stage: "new" });
   const mut = useMutation({
-    mutationFn: (i: LeadInsert) => leadsApi.create(i),
+    mutationFn: (i: LeadInsert) => leadsApi.create({ ...i, assigned_to: user?.id }),
     onSuccess: () => {
       toast.success("Lead added");
       qc.invalidateQueries({ queryKey: ["leads"] });
@@ -289,6 +366,16 @@ function LeadDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: b
             />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
+            <Label>
+              Next callback
+              <Input
+                required
+                type="date"
+                min={indiaDay()}
+                value={f.next_followup ?? ""}
+                onChange={(e) => setF({ ...f, next_followup: e.target.value })}
+              />
+            </Label>
             <Label>Notes</Label>
             <Input value={f.notes ?? ""} onChange={(e) => setF({ ...f, notes: e.target.value })} />
           </div>
@@ -482,7 +569,6 @@ function ApplicationsList({ canWrite }: { canWrite: boolean }) {
                 </SelectContent>
               </Select>
             </div>
-
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setAdmitting(null)}>
@@ -528,9 +614,7 @@ function CredentialsDialog({
         <DialogHeader>
           <DialogTitle>Portal logins created</DialogTitle>
         </DialogHeader>
-        <p className="text-sm text-muted-foreground">
-          Passwords are shown only once.
-        </p>
+        <p className="text-sm text-muted-foreground">Passwords are shown only once.</p>
         <div className="space-y-3">
           {accounts.map((a) => (
             <div key={a.kind + a.loginId} className="rounded-lg border border-border p-3">

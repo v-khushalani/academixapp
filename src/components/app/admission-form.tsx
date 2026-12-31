@@ -93,17 +93,22 @@ export function AdmissionForm({ initial, onSubmit, saving, aadhaarScan = true }:
   const [v, setV] = useState<AdmissionFormValues>({ ...empty, ...(initial ?? {}) });
   const [step, setStep] = useState(0);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
-  const [aadhaar, setAadhaar] = useState<AadhaarResult | null>(
-    aadhaarScan ? null : ({ profile: { name: "", dob: "", gender: "", address: "", last4: "", photo: "" }, hash: "", source: "manual" } as AadhaarResult),
-  );
+  const [aadhaar, setAadhaar] = useState<AadhaarResult | null>({
+    profile: { name: "", dob: "", gender: "", address: "", last4: "", photo: "" },
+    hash: "",
+    source: "manual",
+  } as AadhaarResult);
   const [autoFilled, setAutoFilled] = useState<Partial<AdmissionFormValues>>({});
   useEffect(() => {
     if (!aadhaarScan) {
-      setAadhaar((current) => current ?? {
-        profile: { name: "", dob: "", gender: "", address: "", last4: "", photo: "" },
-        hash: "",
-        source: "manual",
-      });
+      setAadhaar(
+        (current) =>
+          current ?? {
+            profile: { name: "", dob: "", gender: "", address: "", last4: "", photo: "" },
+            hash: "",
+            source: "manual",
+          },
+      );
     }
   }, [aadhaarScan]);
   const [uploading, setUploading] = useState(false);
@@ -187,11 +192,10 @@ export function AdmissionForm({ initial, onSubmit, saving, aadhaarScan = true }:
             hash: aadhaar.hash,
             last4: aadhaar.profile.last4,
             editedFields,
-            verified: aadhaar.source === "qr",
+            verified: false,
           }
         : null,
     );
-
   }
 
   const busy = Boolean(saving) || uploading;
@@ -222,35 +226,47 @@ export function AdmissionForm({ initial, onSubmit, saving, aadhaarScan = true }:
       <div className="grid gap-4 sm:grid-cols-2">
         {step === 0 && (
           <Frame>
-            {aadhaarScan && <div className="sm:col-span-2">
-              <AadhaarScan
-                value={aadhaar}
-                onVerified={(r) => {
-                  const filled: Partial<AdmissionFormValues> = {
-                    full_name: r.profile.name,
-                    dob: r.profile.dob,
-                    address: r.profile.address,
-                  };
-                  setAadhaar(r);
-                  setAutoFilled(r.source === "qr" ? filled : {});
-                  if (r.source === "qr") setV((p) => ({ ...p, ...filled }));
-                }}
-                onSkip={() =>
-                  setAadhaar({
-                    profile: {
-                      name: "",
-                      dob: "",
-                      gender: "",
-                      address: "",
-                      last4: "",
-                      photo: "",
-                    },
-                    hash: "",
-                    source: "manual",
-                  })
-                }
-              />
-            </div>}
+            {aadhaarScan && (
+              <div className="sm:col-span-2">
+                {aadhaar?.source === "manual" ? (
+                  <button
+                    type="button"
+                    className="text-sm text-primary underline"
+                    onClick={() => setAadhaar(null)}
+                  >
+                    Optional · Import details from Aadhaar
+                  </button>
+                ) : (
+                  <AadhaarScan
+                    value={aadhaar}
+                    onVerified={(r) => {
+                      const filled: Partial<AdmissionFormValues> = {
+                        full_name: r.profile.name,
+                        dob: r.profile.dob,
+                        address: r.profile.address,
+                      };
+                      setAadhaar(r);
+                      setAutoFilled(r.source === "qr" ? filled : {});
+                      if (r.source === "qr") setV((p) => ({ ...p, ...filled }));
+                    }}
+                    onSkip={() =>
+                      setAadhaar({
+                        profile: {
+                          name: "",
+                          dob: "",
+                          gender: "",
+                          address: "",
+                          last4: "",
+                          photo: "",
+                        },
+                        hash: "",
+                        source: "manual",
+                      })
+                    }
+                  />
+                )}
+              </div>
+            )}
             {aadhaar ? (
               aadhaar.source === "qr" ? (
                 <>
@@ -306,7 +322,6 @@ export function AdmissionForm({ initial, onSubmit, saving, aadhaarScan = true }:
                 “No Aadhaar — fill manually”.
               </p>
             )}
-
           </Frame>
         )}
 

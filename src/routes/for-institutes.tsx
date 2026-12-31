@@ -114,9 +114,9 @@ function ForInstitutesPage() {
           ))}
         </div>
         <div className="mt-10 rounded-2xl border border-primary/30 bg-primary/5 p-7 text-center">
-          <h2 className="text-lg font-semibold">All of it is free up to 100 students.</h2>
+          <h2 className="text-lg font-semibold">Start with the free plan.</h2>
           <p className="mt-1.5 text-sm text-muted-foreground">
-            Paid plans only add scale, automation and deeper reporting.
+            Check pricing for current student, classroom and feature limits.
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-3">
             <Button asChild>

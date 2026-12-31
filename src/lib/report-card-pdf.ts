@@ -1,6 +1,6 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import { useSaira } from "@/lib/pdf-font";
+import { loadSaira } from "@/lib/pdf-font";
 import { examLabel } from "@/lib/exam-types";
 
 export type ReportInstitute = {
@@ -77,12 +77,16 @@ export async function buildReportCardPdf(opts: {
   const { institute: inst, student, batchName, rows, rank, outOf } = opts;
   const examName = opts.examName || (rows[0] ? examLabel(rows[0].type) : "");
   const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
-  const FONT = await useSaira(doc);
+  const FONT = await loadSaira(doc);
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
   const M = 14;
   const brand = hexToRgb(inst.primary_color);
-  const tint: [number, number, number] = brand.map((c) => Math.round(c + (255 - c) * 0.9)) as [number, number, number];
+  const tint: [number, number, number] = brand.map((c) => Math.round(c + (255 - c) * 0.9)) as [
+    number,
+    number,
+    number,
+  ];
   const logo = inst.logo_url ? await toDataUrl(inst.logo_url) : null;
 
   // outer border
@@ -188,7 +192,9 @@ export async function buildReportCardPdf(opts: {
     doc.roundedRect(x, y, tW, 18, 2, 2, "F");
     doc.setFont(FONT, "normal");
     doc.setFontSize(7.5);
-    doc.setTextColor(...((i === 2 ? [255, 255, 255] : [100, 100, 100]) as [number, number, number]));
+    doc.setTextColor(
+      ...((i === 2 ? [255, 255, 255] : [100, 100, 100]) as [number, number, number]),
+    );
     doc.text(k, x + tW / 2, y + 6, { align: "center" });
     doc.setFont(FONT, "bold");
     doc.setFontSize(13);
@@ -212,8 +218,23 @@ export async function buildReportCardPdf(opts: {
         p != null ? grade(p) : "—",
       ];
     }),
-    foot: [["", "Grand total", String(got), String(max), max ? pct.toFixed(1) : "—", max ? grade(pct) : "—"]],
-    styles: { font: FONT, fontSize: 10, cellPadding: 2.8, lineColor: [225, 225, 225], lineWidth: 0.1 },
+    foot: [
+      [
+        "",
+        "Grand total",
+        String(got),
+        String(max),
+        max ? pct.toFixed(1) : "—",
+        max ? grade(pct) : "—",
+      ],
+    ],
+    styles: {
+      font: FONT,
+      fontSize: 10,
+      cellPadding: 2.8,
+      lineColor: [225, 225, 225],
+      lineWidth: 0.1,
+    },
     headStyles: { fillColor: brand, textColor: 255, fontStyle: "bold", halign: "center" },
     footStyles: { fillColor: tint, textColor: brand, fontStyle: "bold", halign: "center" },
     columnStyles: {
@@ -275,7 +296,9 @@ export async function buildReportCardPdf(opts: {
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(8.5);
   const foot = [inst.address, inst.phone, inst.email].filter(Boolean).join("  ·  ");
-  doc.text(doc.splitTextToSize(foot || inst.name, W - 2 * M)[0], W / 2, H - 13, { align: "center" });
+  doc.text(doc.splitTextToSize(foot || inst.name, W - 2 * M)[0], W / 2, H - 13, {
+    align: "center",
+  });
 
   return doc.output("blob");
 }

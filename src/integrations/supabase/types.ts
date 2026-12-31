@@ -14,6 +14,25 @@ export type Database = {
   }
   public: {
     Tables: {
+      platform_pipeline:{Row:{id:string;prospect:string;name:string;stage:string;source:string;next_on:string|null;notes:string;minutes:number;cost:number;actor:string;created_at:string};Insert:{prospect:string;name:string;stage:string;source:string;next_on:string|null;notes:string;minutes:number;cost:number};Update:never;Relationships:[]}
+      office_events: {
+        Row:{id:string;institute_id:string;fee_id:string;paid_date:string|null;amount_paid:number;method:string|null;receipt_no:string|null;legacy:boolean;actor:string|null;created_at:string}
+        Insert:never
+        Update:never
+        Relationships:[]
+      }
+      office_actions:{
+        Row:{id:string;institute_id:string;kind:string;subject:string|null;due:string|null;amount:number|null;note:string;actor:string;created_at:string}
+        Insert:{kind:"promise"|"call"|"close"|"verify"|"opening"|"approve";subject?:string;due?:string;amount?:number;note:string}
+        Update:never
+        Relationships:[]
+      }
+      platform_receipts:{
+        Row:{id:string;institute_id:string;reference:string;received:number;paid_on:string;starts_on:string;renew_on:string;actor:string;created_at:string}
+        Insert:{institute_id:string;reference:string;received:number;paid_on:string;starts_on:string;renew_on:string}
+        Update:never
+        Relationships:[]
+      }
       attendance: {
         Row: {
           batch_id: string | null
@@ -2434,6 +2453,11 @@ export type Database = {
           _request_id: string
         }
         Returns: Json
+      }
+      office_totals: { Args: Record<PropertyKey, never>; Returns: Json }
+      office_collect:{
+        Args:{_actor:string;_request_id:string;_fee_id:string;_received:number;_method:string;_carry:boolean;_expected:number}
+        Returns:Json
       }
       collect_fee_payment_atomic_server: {
         Args: {

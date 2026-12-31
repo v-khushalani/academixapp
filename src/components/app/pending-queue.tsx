@@ -1,3 +1,4 @@
+import { logMessage } from "@/lib/api/messages";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -55,6 +56,7 @@ export function PendingQueue() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  const [opened, setOpened] = useState(new Set<string>());
   const sentMut = useMutation({
     mutationFn: (rows: PendingItem[]) => pendingApi.markSent(rows),
     onSuccess: refresh,
@@ -66,25 +68,23 @@ export function PendingQueue() {
       toast.error(`No WhatsApp number saved for ${item.studentName}`);
       return;
     }
-    openWhatsApp(item.phone, item.message);
-    sentMut.mutate([item]);
-  }
-
-  async function sendMany(rows: PendingItem[]) {
-    const withPhone = rows.filter((r) => r.phone);
-    if (!withPhone.length) {
-      toast.error("None of these have a WhatsApp number saved");
+    if (!openWhatsApp(item.phone, item.message)) {
+      toast.error("Check the recipient number");
       return;
     }
-    for (const r of withPhone) {
-      openWhatsApp(r.phone, r.message);
-      // Give the WhatsApp handover a beat so the browser does not swallow tabs.
-      await new Promise((res) => setTimeout(res, 700));
-    }
-    sentMut.mutate(withPhone);
-    toast.success(`Opened WhatsApp for ${withPhone.length} message(s)`);
+    setOpened((prev) => new Set(prev).add(item.key));
+    logMessage([
+      {
+        kind: item.messageKind,
+        title: item.label,
+        status: "draft",
+        message: item.message,
+        student_id: item.studentId,
+        recipient_name: item.recipientName,
+        recipient_phone: item.phone,
+      },
+    ]);
   }
-
   const toggle = (key: string) =>
     setSelected((prev) => {
       const next = new Set(prev);
@@ -138,10 +138,10 @@ export function PendingQueue() {
             size="sm"
             className="gap-1.5"
             disabled={!visible.length}
-            onClick={() => sendMany(chosen.length ? chosen : visible)}
+            onClick={() => sendOne(chosen[0] ?? visible[0])}
           >
             <Send className="h-4 w-4" />
-            {chosen.length ? `Send ${chosen.length}` : `Send all (${visible.length})`}
+            Open next draft
           </Button>
         </div>
       </div>
@@ -165,9 +165,7 @@ export function PendingQueue() {
         {isLoading ? (
           <li className="px-4 py-10 text-center text-sm text-muted-foreground">Loading…</li>
         ) : visible.length === 0 ? (
-          <li className="px-4 py-10 text-center text-sm text-muted-foreground">
-            Nothing pending.
-          </li>
+          <li className="px-4 py-10 text-center text-sm text-muted-foreground">Nothing pending.</li>
         ) : (
           visible.map((i) => (
             <li key={i.key} className="flex items-start gap-3 px-4 py-3">
@@ -199,7 +197,7 @@ export function PendingQueue() {
                   {i.message}
                 </p>
               </div>
-              <div className="flex shrink-0 gap-1">
+              <div className="flex shrink-0 flex-col gap-1">
                 <Button
                   size="icon"
                   variant="ghost"
@@ -209,7 +207,22 @@ export function PendingQueue() {
                   <BellOff className="h-4 w-4" />
                 </Button>
                 <Button size="sm" className="gap-1.5" onClick={() => sendOne(i)}>
-                  <MessageCircle className="h-4 w-4" /> Send
+                  <MessageCircle className="h-4 w-4" /> {opened.has(i.key) ? "Retry" : "Draft"}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={sentMut.isPending}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        "Confirm that you sent this message to " + i.studentName + " in WhatsApp?",
+                      )
+                    )
+                      sentMut.mutate([i]);
+                  }}
+                >
+                  I sent it
                 </Button>
               </div>
             </li>

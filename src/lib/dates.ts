@@ -1,5 +1,6 @@
 /** App-wide date display: always "06 August 2026". */
 
+import { indiaDay } from "./office";
 const MONTHS = [
   "January",
   "February",
@@ -38,8 +39,7 @@ export function formatDateTime(v?: string | number | Date | null, fallback = "â€
   return `${formatDate(d)}, ${d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}`;
 }
 
-/** Today's date in the device's local timezone (not UTC) as YYYY-MM-DD. */
+/** Institute-local calendar day shared by the registers. */
 export const todayISO = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return indiaDay();
 };

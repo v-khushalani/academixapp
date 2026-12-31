@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 import { Check, MessageCircle, SkipForward } from "lucide-react";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 
@@ -70,15 +76,24 @@ export function WhatsAppQueueDialog({
             </div>
             <div className="flex gap-2">
               <Button className="flex-1 gap-1.5" onClick={send} disabled={busy}>
-                <MessageCircle className="h-4 w-4" /> Send &amp; next
+                <MessageCircle className="h-4 w-4" /> Open draft &amp; next
               </Button>
-              <Button variant="outline" className="gap-1.5" onClick={() => setIdx((i) => i + 1)} disabled={busy}>
+              <Button
+                variant="outline"
+                className="gap-1.5"
+                onClick={() => setIdx((i) => i + 1)}
+                disabled={busy}
+              >
                 <SkipForward className="h-4 w-4" /> Skip
               </Button>
             </div>
             {idx + 1 < items.length && (
               <p className="text-xs text-muted-foreground">
-                Next: {items.slice(idx + 1, idx + 4).map((i) => i.name).join(", ")}
+                Next:{" "}
+                {items
+                  .slice(idx + 1, idx + 4)
+                  .map((i) => i.name)
+                  .join(", ")}
                 {items.length - idx - 1 > 3 ? "…" : ""}
               </p>
             )}

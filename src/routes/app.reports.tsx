@@ -16,7 +16,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { feesApi, studentsApi, batchesApi } from "@/lib/api";
+import { events } from "@/lib/api/office";
+import { periods, pages } from "@/lib/office";
+import { outstandingOf, feesApi, studentsApi, batchesApi } from "@/lib/api";
 import { exportCSV, exportPDF, type Column } from "@/lib/exporters";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -27,16 +29,13 @@ export const Route = createFileRoute("/app/reports")({
 const inr = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
 
 function ReportsPage() {
-  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
-    .toISOString()
-    .slice(0, 10);
-  const today = new Date().toISOString().slice(0, 10);
+  const { today, monthStart } = periods();
   const [from, setFrom] = useState(monthStart);
   const [to, setTo] = useState(today);
 
   return (
     <>
-      <PageHeader title="Reports"  />
+      <PageHeader title="Reports" />
       <PageBody>
         <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-border bg-card p-3">
           <div className="space-y-1.5">
@@ -57,7 +56,6 @@ function ReportsPage() {
               onChange={(e) => setTo(e.target.value)}
             />
           </div>
-
         </div>
 
         <Tabs defaultValue="revenue">
@@ -144,20 +142,14 @@ function Section({
 }
 
 function RevenueReport({ from, to }: { from: string; to: string }) {
-  const { data = [] } = useQuery({
+  const {
+    data = [],
+    isError,
+    isLoading,
+  } = useQuery({
     queryKey: ["report-revenue", from, to],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("fees")
-        .select("paid_date, amount_paid, method")
-        .gte("paid_date", from)
-        .lte("paid_date", to)
-        .gt("amount_paid", 0);
-      if (error) throw error;
-      return data ?? [];
-    },
+    queryFn: () => events(from, to),
   });
-
   const total = data.reduce((s, r) => s + Number(r.amount_paid), 0);
   const byMethod = useMemo(() => {
     const m: Record<string, number> = {};
@@ -168,6 +160,8 @@ function RevenueReport({ from, to }: { from: string; to: string }) {
     return Object.entries(m).map(([method, amount]) => ({ id: method, method, amount }));
   }, [data]);
 
+  if (isError || isLoading)
+    return <p>{isError ? "Revenue unavailable. Retry after refreshing." : "Loading receipts…"}</p>;
   const cols: Column<(typeof byMethod)[number]>[] = [
     { key: "method", label: "Method" },
     { key: "amount", label: "Amount (INR)" },
@@ -175,7 +169,7 @@ function RevenueReport({ from, to }: { from: string; to: string }) {
 
   return (
     <Section
-      title={`Revenue ${from} → ${to} · Total ${inr(total)}`}
+      title={`Net payments ${from} → ${to} · ${inr(total)}${data.some((r) => r.legacy) ? " · Includes opening balances by last paid date" : ""}`}
       actions={
         <ExportButtons rows={byMethod} cols={cols} name={`revenue-${from}-${to}`} title="Revenue" />
       }
@@ -220,7 +214,7 @@ function FeeReport({ from, to }: { from: string; to: string }) {
     description: f.description ?? "",
     amount: Number(f.amount),
     paid: Number(f.amount_paid),
-    due: Number(f.amount) - Number(f.amount_paid),
+    due: outstandingOf(f),
     status: f.status,
     due_date: f.due_date ?? "",
   }));
@@ -463,14 +457,17 @@ function DefaultersReport() {
   const { data = [] } = useQuery({
     queryKey: ["report-defaulters"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("fees")
-        .select(
-          "id, amount, amount_paid, due_date, status, student:students(full_name, admission_no, parent_phone, phone, batch:batches(name))",
-        )
-        .neq("status", "waived");
-      if (error) throw error;
-      const today = new Date();
+      const data = await pages((a, b) =>
+        supabase
+          .from("fees")
+          .select(
+            "id, amount, amount_paid, due_date, status, student:students(full_name, admission_no, parent_phone, phone, batch:batches(name))",
+          )
+          .neq("status", "waived")
+          .order("id")
+          .range(a, b),
+      );
+      const today = new Date(periods().today);
       return (data ?? [])
         .map((f) => {
           const st = f.student as {
@@ -480,7 +477,7 @@ function DefaultersReport() {
             phone?: string | null;
             batch?: { name?: string } | null;
           } | null;
-          const due = Number(f.amount) - Number(f.amount_paid ?? 0);
+          const due = outstandingOf(f);
           const days = f.due_date
             ? Math.floor((today.getTime() - new Date(f.due_date).getTime()) / 86400000)
             : 0;

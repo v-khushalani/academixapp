@@ -95,7 +95,11 @@ export function PaymentDialog({
     queryKey: ["fees", "open-for", target?.id],
     enabled: !!target?.id,
     queryFn: async () => {
-      const { data: me } = await supabase.from("fees").select("student_id").eq("id", target!.id).maybeSingle();
+      const { data: me } = await supabase
+        .from("fees")
+        .select("student_id")
+        .eq("id", target!.id)
+        .maybeSingle();
       if (!me) return [];
       const { data } = await supabase
         .from("fees")
@@ -117,17 +121,22 @@ export function PaymentDialog({
   const settleFull = useMutation({
     mutationFn: async () => {
       if (!studentId) throw new Error("Student not found");
-      const { data, error } = await supabase.rpc("settle_student_full" as never, {
-        _student_id: studentId,
-        _discount: discountValue,
-        _method: mode,
-        _reason: discountValue ? "Full-payment discount" : null,
-      } as never);
+      const { data, error } = await supabase.rpc(
+        "settle_student_full" as never,
+        {
+          _student_id: studentId,
+          _discount: discountValue,
+          _method: mode,
+          _reason: discountValue ? "Full-payment discount" : null,
+        } as never,
+      );
       if (error) throw new Error(error.message);
       return data as unknown as { received: number; discount: number };
     },
     onSuccess: (r) => {
-      toast.success(`Full fee closed · ${inr(r.received)} received${r.discount ? ` · ${inr(r.discount)} discount` : ""}`);
+      toast.success(
+        `Full fee closed · ${inr(r.received)} received${r.discount ? ` · ${inr(r.discount)} discount` : ""}`,
+      );
       refresh();
       setFullDone(r);
       setSettled(true);
@@ -138,17 +147,6 @@ export function PaymentDialog({
 
   const collect = useMutation({
     mutationFn: async (v: { id: string; received: number; carry: boolean }) => {
-      // Over-payment: grow this bill to the amount received; the extra comes off the next bill.
-      if (v.received > dueDefault) {
-        const { error } = await supabase.rpc("revise_installment", {
-          _fee_id: v.id,
-          _new_amount: Number(target!.amount_paid) + v.received,
-          _carry_forward: true,
-          _reason: "Extra paid — taken off the next installment",
-          _mode: "next",
-        });
-        if (error) throw new Error(error.message);
-      }
       const signature = `${v.id}:${v.received}:${mode}:${v.carry}`;
       if (paymentRequest.current?.signature !== signature) {
         paymentRequest.current = { signature, id: crypto.randomUUID() };
@@ -156,11 +154,19 @@ export function PaymentDialog({
       const request = paymentRequest.current;
       if (!request) throw new Error("Payment request unavailable.");
       const { recordFeePayment } = await import("@/lib/payments.functions");
-      return recordFeePayment({ data: {
-        requestId: request.id, feeId: v.id, received: v.received, method: mode, carry: v.carry,
-      } });
+      return recordFeePayment({
+        data: {
+          expected: dueDefault,
+          requestId: request.id,
+          feeId: v.id,
+          received: v.received,
+          method: mode,
+          carry: v.carry,
+        },
+      });
     },
     onSuccess: (_d, v) => {
+      paymentRequest.current = null;
       toast.success(
         v.carry
           ? `Payment recorded · balance ${inr(dueDefault - v.received)} moved forward`
@@ -198,7 +204,10 @@ export function PaymentDialog({
     description: fullDone
       ? `Full fee — all installments${fullDone.discount ? ` (discount ${inr(fullDone.discount)})` : ""}`
       : target.description,
-    amount: settled || collected !== null && collected > dueDefault ? Number(target.amount_paid) + (collected ?? 0) : Number(target.amount),
+    amount:
+      settled || (collected !== null && collected > dueDefault)
+        ? Number(target.amount_paid) + (collected ?? 0)
+        : Number(target.amount),
     amount_paid: Number(target.amount_paid) + (collected ?? 0),
     due_date: target.due_date,
     paid_date: new Date().toISOString().slice(0, 10),
@@ -275,7 +284,7 @@ export function PaymentDialog({
         kind: "fee_reminder",
         title: "Payment QR",
         message: caption,
-        status: okQr ? "sent" : "failed",
+        status: okQr ? "draft" : "failed",
         recipient_name: target!.student_name,
         recipient_phone: target!.phone ?? null,
         fee_id: target!.id,
@@ -326,7 +335,7 @@ export function PaymentDialog({
         kind: "fee_receipt",
         title: `Receipt ${no}`,
         message: text,
-        status: okReceipt ? "sent" : "failed",
+        status: okReceipt ? "draft" : "failed",
         recipient_name: target!.student_name,
         recipient_phone: target!.phone ?? null,
         fee_id: target!.id,
@@ -495,7 +504,9 @@ export function PaymentDialog({
                     onClick={() => settleFull.mutate()}
                   >
                     <Check className="h-4 w-4" />
-                    {settleFull.isPending ? "Saving…" : `Mark ${inr(totalBalance - discountValue)} received`}
+                    {settleFull.isPending
+                      ? "Saving…"
+                      : `Mark ${inr(totalBalance - discountValue)} received`}
                   </Button>
                 </div>
               ) : null}
@@ -526,20 +537,22 @@ export function PaymentDialog({
               </span>
             </label>
           ) : null}
-          {fullMode ? null : <Button
-            className="w-full gap-1.5"
-            disabled={collect.isPending || value <= 0 || overpay > otherBalance}
-            onClick={() =>
-              collect.mutate({
-                id: target.id,
-                received: value,
-                carry: carry && value > 0 && value < dueDefault,
-              })
-            }
-          >
-            <Check className="h-4 w-4" />
-            {collect.isPending ? "Saving…" : `Mark ${inr(value)} received`}
-          </Button>}
+          {fullMode ? null : (
+            <Button
+              className="w-full gap-1.5"
+              disabled={collect.isPending || value <= 0 || overpay > otherBalance}
+              onClick={() =>
+                collect.mutate({
+                  id: target.id,
+                  received: value,
+                  carry: carry && value > 0 && value < dueDefault,
+                })
+              }
+            >
+              <Check className="h-4 w-4" />
+              {collect.isPending ? "Saving…" : `Mark ${inr(value)} received`}
+            </Button>
+          )}
           <p className="text-center text-xs text-muted-foreground">
             Receipt banega payment mark karne ke baad.
           </p>

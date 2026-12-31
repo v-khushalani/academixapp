@@ -202,7 +202,7 @@ export function FeeLedger({ fees, onCollect }: Props) {
         kind: "fee_reminder",
         title: "Fee follow-up",
         message: msg,
-        status: ok ? "sent" : "failed",
+        status: ok ? "draft" : "failed",
         recipient_name: r.name,
         recipient_phone: r.phone,
         student_id: r.id,
@@ -336,7 +336,10 @@ export function FeeLedger({ fees, onCollect }: Props) {
             )}
             {visible.map((r) => (
               <Fragment key={r.id}>
-                <tr className="cursor-pointer border-t hover:bg-muted/30" onClick={() => toggle(r.id)}>
+                <tr
+                  className="cursor-pointer border-t hover:bg-muted/30"
+                  onClick={() => toggle(r.id)}
+                >
                   <td className="p-3">
                     {open.has(r.id) ? (
                       <ChevronDown className="h-4 w-4" />
@@ -364,10 +367,20 @@ export function FeeLedger({ fees, onCollect }: Props) {
                   <td className="p-3">{status(r)}</td>
                   <td className="p-3" onClick={(e) => e.stopPropagation()}>
                     <div className="flex justify-end gap-1">
-                      <Button size="icon" variant="ghost" title="Collect next bill" onClick={() => collectNext(r)}>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        title="Collect next bill"
+                        onClick={() => collectNext(r)}
+                      >
                         <QrCode className="h-4 w-4 text-primary" />
                       </Button>
-                      <Button size="icon" variant="ghost" title="WhatsApp follow-up" onClick={() => followUp(r)}>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        title="WhatsApp follow-up"
+                        onClick={() => followUp(r)}
+                      >
                         <MessageCircle className="h-4 w-4 text-success" />
                       </Button>
                     </div>
@@ -386,7 +399,9 @@ export function FeeLedger({ fees, onCollect }: Props) {
                               <span className="min-w-[200px] flex-1">{f.description ?? "Fee"}</span>
                               <span>Due {formatDate(f.due_date)}</span>
                               <span>{inr(Number(f.amount))}</span>
-                              <span className="text-success">Paid {inr(Number(f.amount_paid))}</span>
+                              <span className="text-success">
+                                Paid {inr(Number(f.amount_paid))}
+                              </span>
                               <Badge variant="secondary">{displayFeeStatus(f)}</Badge>
                             </div>
                           ))}

@@ -14,13 +14,12 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Attendance, fees and parent updates for coaching institutes. Free for your first 100 students. One login for office, teachers, students and parents.",
+          "Attendance, fees and parent updates for coaching institutes. Free plan available. One login for office, teachers, students and parents.",
       },
       { property: "og:title", content: "Academix — Run your coaching institute on one screen" },
       {
         property: "og:description",
-        content:
-          "Attendance, fees and parent updates in one place. Free for your first 100 students.",
+        content: "Attendance, fees and parent updates in one place. Free plan available.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -43,7 +42,7 @@ const OUTCOMES = [
   {
     icon: MessageCircle,
     title: "Parents stay informed",
-    body: "Receipts, marks and reminders go out on WhatsApp — and the family portal shows it all anyway.",
+    body: "Review and send WhatsApp drafts for receipts, marks and reminders — and the family portal shows it all anyway.",
   },
 ];
 
@@ -78,7 +77,7 @@ function Index() {
               </Button>
             </div>
             <p className="mt-4 text-xs text-muted-foreground">
-              Free forever for your first 100 students. No card, no setup fee.
+              Free plan available. See pricing for current limits. No card, no setup fee.
             </p>
           </div>
         </section>

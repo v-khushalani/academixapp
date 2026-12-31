@@ -1,3 +1,4 @@
+import { pages } from "@/lib/office";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -33,18 +34,30 @@ export const messagesApi = {
       .from("notification_logs")
       .select("*, student:students(id, full_name, batch_id)")
       .order("created_at", { ascending: false })
-      .limit(500);
-    if (filters?.from) q = q.gte("created_at", `${filters.from}T00:00:00`);
-    if (filters?.to) q = q.lte("created_at", `${filters.to}T23:59:59`);
+      .order("id");
+    if (filters?.from) q = q.gte("created_at", `${filters.from}T00:00:00+05:30`);
+    if (filters?.to) q = q.lte("created_at", `${filters.to}T23:59:59.999999+05:30`);
     if (filters?.kind) q = q.eq("kind", filters.kind);
     if (filters?.status) q = q.eq("status", filters.status as MessageLog["status"]);
-    const { data, error } = await q;
-    if (error) throw error;
+    const data = await pages((a, b) => q.range(a, b));
     let rows = (data ?? []) as (MessageRow & { student?: { batch_id?: string | null } | null })[];
-    if (filters?.batchId) rows = rows.filter((r) => r.student?.batch_id === filters.batchId);
+    if (filters?.batchId) {
+      const enrolled = await pages((a, b) =>
+        supabase
+          .from("student_batches")
+          .select("student_id")
+          .eq("batch_id", filters.batchId!)
+          .order("student_id")
+          .range(a, b),
+      );
+      const ids = new Set(enrolled.map((r) => r.student_id));
+      rows = rows.filter(
+        (r) => r.student?.batch_id === filters.batchId || ids.has(r.student_id ?? ""),
+      );
+    }
     return rows as MessageRow[];
   },
-  /** Records what was handed to WhatsApp. Status is `sent` — delivery is out of our hands. */
+  /** Records what was handed to WhatsApp. A handoff is only a draft. */
   async log(
     rows: {
       kind: MessageKind;
@@ -66,8 +79,8 @@ export const messagesApi = {
       rows.map((r) => ({
         ...r,
         channel: "whatsapp" as const,
-        status: r.status ?? ("sent" as const),
-        sent_at: r.status === "failed" ? null : now,
+        status: r.status ?? ("draft" as const),
+        sent_at: r.status === "sent" ? now : null,
         institute_id,
       })),
     );

@@ -18,8 +18,7 @@ export type Plan = {
   teacherLogins: number;
   /** batches included (0 = unlimited) */
   batches: number;
-  /** price for one year, 0 for free, null for custom quote */
-  priceYearly: number | null;
+
   blurb: string;
   tagline: string;
   cta: string;
@@ -34,7 +33,7 @@ export const PLANS: Plan[] = [
     staffLogins: 1,
     teacherLogins: 1,
     batches: 2,
-    priceYearly: 0,
+
     blurb: "30 students · the daily core",
     tagline: "Attendance, fees and receipts. Permanently free.",
     cta: "Start free",
@@ -42,28 +41,28 @@ export const PLANS: Plan[] = [
   {
     key: "growth",
     name: "Growth",
-    rooms: 0,
+    rooms: 3,
     students: 150,
     staffLogins: 5,
     teacherLogins: 5,
     batches: 0,
-    priceYearly: 7999,
+
     blurb: "150 students · one centre",
-    tagline: "Everything one centre needs. ₹666/month.",
+    tagline: "Everything one centre needs.",
     cta: "Choose Growth",
   },
   {
     key: "campus",
-    name: "Pro Plus",
+    name: "Campus",
     rooms: 0,
     students: 0,
     staffLogins: 0,
     teacherLogins: 0,
     batches: 0,
-    priceYearly: 14999,
+
     blurb: "AI study material · multi-branch",
-    tagline: "AI study material + multi-branch. ₹1,250/month.",
-    cta: "Choose Pro Plus",
+    tagline: "AI study material + multi-branch.",
+    cta: "Choose Campus",
   },
 ];
 
@@ -77,6 +76,8 @@ const LEGACY: Record<string, PlanKey> = {
 };
 
 export function planFor(key: string | null | undefined): Plan {
+  if (key === "trial")
+    return { ...PLANS[0], name: "Legacy trial", tagline: "Review your assigned limits" };
   const k = key ? (LEGACY[key] ?? key) : null;
   return PLANS.find((p) => p.key === k) ?? PLANS[0];
 }

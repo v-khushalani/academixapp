@@ -2,6 +2,7 @@
 // Nothing in the database ever flips a fee to `overdue`, so overdue is always
 // derived from the due date + what is still owed. Every screen must use these.
 
+import { indiaDay } from "./office";
 import { outstandingOf } from "@/lib/api";
 
 export type FeeLike = {
@@ -12,7 +13,10 @@ export type FeeLike = {
 };
 
 /** Days from today to the due date. Negative = the date has passed. */
-export function daysToDue(due?: string | null, today = new Date()): number | null {
+export function daysToDue(
+  due?: string | null,
+  today = new Date(indiaDay() + "T00:00:00"),
+): number | null {
   if (!due) return null;
   const t = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
   const [y, m, d] = due.split("-").map(Number);
@@ -22,7 +26,7 @@ export function daysToDue(due?: string | null, today = new Date()): number | nul
 }
 
 /** Still owes money and the due date has passed. */
-export function isOverdue(f: FeeLike, today = new Date()): boolean {
+export function isOverdue(f: FeeLike, today = new Date(indiaDay() + "T00:00:00")): boolean {
   if (!f.due_date) return false;
   if (outstandingOf(f) <= 0) return false;
   const d = daysToDue(f.due_date, today);
@@ -32,7 +36,10 @@ export function isOverdue(f: FeeLike, today = new Date()): boolean {
 export type FollowUpState = "none" | "due_7" | "due_2" | "overdue";
 
 /** Gentle reminder ladder: 7 days out → 2 days out → past due. */
-export function feeFollowUpState(f: FeeLike, today = new Date()): FollowUpState {
+export function feeFollowUpState(
+  f: FeeLike,
+  today = new Date(indiaDay() + "T00:00:00"),
+): FollowUpState {
   if (f.status === "cancelled" || f.status === "waived") return "none";
   if (outstandingOf(f) <= 0) return "none";
   const d = daysToDue(f.due_date, today);
@@ -51,7 +58,7 @@ export const FOLLOW_UP_LABEL: Record<FollowUpState, string> = {
 };
 
 /** What the row badge should say — derived status, never the raw column. */
-export function displayFeeStatus(f: FeeLike, today = new Date()): string {
+export function displayFeeStatus(f: FeeLike, today = new Date(indiaDay() + "T00:00:00")): string {
   if (f.status === "cancelled" || f.status === "waived" || f.status === "paid")
     return f.status as string;
   return isOverdue(f, today) ? "overdue" : (f.status ?? "pending");

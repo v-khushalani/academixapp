@@ -9,7 +9,7 @@ test("scholarship and flat discount both reduce net fees", () => {
   expect(feeTotals([23000, 23000], 10, 5000)).toEqual({ gross: 46000, discount: 9600, net: 36400 });
 });
 
-test("A flat discount reduces his batch fee to 13000", () => {
+test("A flat discount reduces the batch fee to 13000", () => {
   expect(feeTotals([22000], 0, 9000)).toEqual({ gross: 22000, discount: 9000, net: 13000 });
 });
 

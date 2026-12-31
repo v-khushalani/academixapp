@@ -3,6 +3,7 @@
 // (absent marks, unpaid installments) and then subtracted by what has already
 // been sent or ignored — tracked in notification_logs.queue_key.
 
+import { pages } from "@/lib/office";
 import { supabase } from "@/integrations/supabase/client";
 import { absentBatchLabel, attendanceApi, feesApi, outstandingOf, studentsApi } from "@/lib/api";
 import { feeFollowUpState, type FollowUpState } from "@/lib/fees";
@@ -45,13 +46,16 @@ function isoDaysAgo(n: number) {
 
 /** Keys already sent or explicitly ignored — never suggest these again. */
 async function handledKeys(): Promise<Set<string>> {
-  const { data, error } = await supabase
-    .from("notification_logs")
-    .select("queue_key")
-    .not("queue_key", "is", null)
-    .gte("created_at", `${isoDaysAgo(90)}T00:00:00`)
-    .limit(2000);
-  if (error) throw error;
+  const data = await pages((a, b) =>
+    supabase
+      .from("notification_logs")
+      .select("queue_key")
+      .not("queue_key", "is", null)
+      .gte("created_at", `${isoDaysAgo(90)}T00:00:00`)
+      .in("status", ["ignored", "sent", "delivered"])
+      .order("id")
+      .range(a, b),
+  );
   return new Set((data ?? []).map((r) => r.queue_key as string));
 }
 
@@ -172,11 +176,9 @@ export const pendingApi = {
       })),
     );
     if (error) throw error;
-    const attendanceIds = items.flatMap((i) => i.attendanceIds ?? []);
-    if (attendanceIds.length) await attendanceApi.markNotified(attendanceIds);
   },
 
-  /** Record that an item was handed to WhatsApp. */
+  /** Record an explicit staff confirmation. */
   async markSent(items: PendingItem[]) {
     if (!items.length) return;
     const { data: institute } = await supabase.rpc("current_institute_id");
@@ -186,6 +188,7 @@ export const pendingApi = {
         kind: i.messageKind,
         channel: "whatsapp" as const,
         status: "sent" as const,
+        metadata: { manual: true },
         title: i.label,
         message: i.message,
         recipient_name: i.recipientName,

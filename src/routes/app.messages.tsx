@@ -62,13 +62,16 @@ function MessagesPage() {
     queryFn: () => messagesApi.list(filters),
   });
 
-  const sentCount = rows.filter((r) => r.status === "sent" || r.status === "delivered").length;
+  const sentCount = rows.filter(
+    (r) =>
+      (r.status === "sent" && (r.metadata as { manual?: boolean } | null)?.manual) ||
+      r.status === "delivered",
+  ).length;
 
   return (
     <>
       <PageHeader
         title="Messages"
-        
         actions={
           <Button className="gap-1.5" onClick={() => setComposeOpen(true)}>
             <Send className="h-4 w-4" /> Send message
@@ -149,7 +152,9 @@ function MessagesPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value={ALL}>All</SelectItem>
-                    <SelectItem value="sent">Sent</SelectItem>
+                    <SelectItem value="sent">Sent records</SelectItem>
+                    <SelectItem value="draft">Drafts</SelectItem>
+                    <SelectItem value="ignored">Skipped</SelectItem>
                     <SelectItem value="failed">Failed</SelectItem>
                   </SelectContent>
                 </Select>
@@ -159,13 +164,13 @@ function MessagesPage() {
             <p className="mt-4 text-xs text-muted-foreground">
               {isLoading
                 ? "Loading…"
-                : `${rows.length} message${rows.length === 1 ? "" : "s"} · ${sentCount} sent`}
+                : `${rows.length} message${rows.length === 1 ? "" : "s"} · ${sentCount} confirmed`}
             </p>
 
             <ul className="mt-2 divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
               {rows.length === 0 && !isLoading ? (
                 <li className="px-4 py-10 text-center text-sm text-muted-foreground">
-                  No messages yet. Fee reminders, absent alerts and results land here once sent.
+                  No messages yet. Fee reminders, absent alerts and results are recorded here.
                 </li>
               ) : null}
               {rows.map((r) => (
@@ -173,8 +178,10 @@ function MessagesPage() {
                   <span className="mt-0.5 shrink-0">
                     {r.status === "failed" ? (
                       <XCircle className="h-4 w-4 text-destructive" />
-                    ) : (
+                    ) : r.status === "delivered" ? (
                       <CheckCircle2 className="h-4 w-4 text-success" />
+                    ) : (
+                      <span aria-hidden>·</span>
                     )}
                   </span>
                   <div className="min-w-0 flex-1">
@@ -186,7 +193,16 @@ function MessagesPage() {
                         {MESSAGE_KINDS[r.kind as MessageKind] ?? r.kind}
                       </Badge>
                       <span className="text-xs text-muted-foreground">
-                        {formatDateTime(r.sent_at ?? r.created_at)}
+                        {formatDateTime(r.sent_at ?? r.created_at)} ·{" "}
+                        {r.status === "sent"
+                          ? (r.metadata as { manual?: boolean } | null)?.manual
+                            ? "Staff confirmed"
+                            : "Legacy · unverified"
+                          : r.status === "ignored"
+                            ? "Skipped"
+                            : r.status === "draft"
+                              ? "Draft requested"
+                              : r.status}
                       </span>
                     </div>
                     <p className="mt-0.5 line-clamp-2 whitespace-pre-line text-xs text-muted-foreground">
@@ -288,7 +304,7 @@ function ComposeDialog({
           kind: presetKey,
           title: PRESETS.find((p) => p.key === presetKey)?.label ?? "Message",
           message: msg,
-          status: ok ? "sent" : "failed",
+          status: ok ? "draft" : "failed",
           recipient_name: s.full_name,
           recipient_phone: phone ?? null,
           student_id: s.id,
@@ -347,12 +363,11 @@ function ComposeDialog({
         <div className="space-y-1.5">
           <Label htmlFor="msg-body">Message</Label>
           <Textarea id="msg-body" rows={6} value={body} onChange={(e) => setBody(e.target.value)} />
-
         </div>
 
         <div className="space-y-1.5">
           <Label>
-            Recipients ({recipients.length}) · sent {Object.keys(done).length}
+            Recipients ({recipients.length}) · drafts {Object.keys(done).length}
           </Label>
           <ul className="max-h-52 divide-y divide-border overflow-y-auto rounded-md border border-border">
             {recipients.length === 0 ? (
@@ -375,7 +390,7 @@ function ComposeDialog({
                   onClick={() => send(s)}
                 >
                   <MessageCircle className="h-3.5 w-3.5 text-success" />
-                  {done[s.id] ? "Sent" : "Send"}
+                  {done[s.id] ? "Retry draft" : "Open draft"}
                 </Button>
               </li>
             ))}

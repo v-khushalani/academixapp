@@ -1,3 +1,5 @@
+import { attendanceProgress, balance, pages, periods, recovery } from "@/lib/office";
+
 import { todayISO } from "@/lib/dates";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
@@ -40,6 +42,10 @@ export const LINKED_KEYS = [
   "portal-timetable",
   "portal-homework",
   "fees",
+  "report-revenue",
+  "office-events",
+  "office-actions",
+  "office-closing",
   "dashboard-summary",
   "timetable",
   "attendance",
@@ -85,8 +91,9 @@ export const studentsApi = {
     let q = supabase.from("students").select("*, batch:batches(*)");
     if (opts?.approvals?.length) q = q.in("approval_status", opts.approvals);
     else if (approval !== "all") q = q.eq("approval_status", approval);
-    const { data, error } = await q.order("created_at", { ascending: false });
-    if (error) throw error;
+    const data = await pages((a, b) =>
+      q.order("created_at", { ascending: false }).order("id").range(a, b),
+    );
     return (data ?? []) as (Student & { batch?: Batch | null })[];
   },
   async get(id: string) {
@@ -172,7 +179,7 @@ export const batchesApi = {
     if (primary.error) throw primary.error;
     if (extra.error) throw extra.error;
     const byId = new Map<string, Student>();
-    const isActive = (s: Student) => s.status !== "dropped" && s.status !== "inactive";
+    const isActive = (s: Student) => s.status === "active" && s.approval_status === "approved";
     for (const s of primary.data ?? []) if (isActive(s as Student)) byId.set(s.id, s as Student);
     for (const r of extra.data ?? []) {
       const s = (r as { student: Student | null }).student;
@@ -250,12 +257,14 @@ export const enrollmentsApi = {
 // ---------- Fees ----------
 export const feesApi = {
   async list() {
-    const { data, error } = await supabase
-      .from("fees")
-      .select("*, student:students(id,full_name,admission_no)")
-      .order("created_at", { ascending: false });
-    if (error) throw error;
-    return data ?? [];
+    return pages((a, b) =>
+      supabase
+        .from("fees")
+        .select("*, student:students(id,full_name,admission_no,parent_phone,phone)")
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(a, b),
+    );
   },
   /** Outstanding batch-fee rows for one student (auto-created from the batch fee). */
   async forStudent(studentId: string) {
@@ -396,8 +405,7 @@ export function outstandingOf(f: {
   amount_paid?: number | string | null;
   status?: string | null;
 }) {
-  if (f.status === "waived" || f.status === "paid" || f.status === "cancelled") return 0;
-  return Math.max(0, Number(f.amount) - Number(f.amount_paid ?? 0));
+  return balance(f);
 }
 
 /** Bills that count towards "billed" totals — cancelled entries are excluded. */
@@ -485,10 +493,16 @@ export const attendanceApi = {
         .select("batch_id, subject, start_time, end_time")
         .eq("date", date)
         .order("start_time"),
-      supabase.from("attendance").select("batch_id").eq("date", date),
+      pages((a, b) =>
+        supabase
+          .from("attendance")
+          .select("batch_id,student_id")
+          .eq("date", date)
+          .order("id")
+          .range(a, b),
+      ),
     ]);
     if (slots.error) throw slots.error;
-    if (att.error) throw att.error;
     const scheduled = new Set<string>();
     const slotInfo = new Map<string, { label: string }[]>();
     for (const s of (slots.data ?? []) as {
@@ -499,15 +513,52 @@ export const attendanceApi = {
     }[]) {
       if (!s.batch_id) continue;
       scheduled.add(s.batch_id);
-      const label = [s.start_time?.slice(0, 5), s.subject]
-        .filter(Boolean)
-        .join(" ");
+      const label = [s.start_time?.slice(0, 5), s.subject].filter(Boolean).join(" ");
       slotInfo.set(s.batch_id, [...(slotInfo.get(s.batch_id) ?? []), { label }]);
     }
-    const marked = new Map<string, number>();
-    for (const a of att.data ?? [])
-      if (a.batch_id) marked.set(a.batch_id, (marked.get(a.batch_id) ?? 0) + 1);
-    return { scheduled, marked, slots: slotInfo };
+    const actual = new Map<string, Set<string>>();
+    for (const r of att)
+      if (r.batch_id) {
+        const group = actual.get(r.batch_id) ?? new Set<string>();
+        group.add(r.student_id);
+        actual.set(r.batch_id, group);
+      }
+    const marked = new Map<string, number>(),
+      progress = new Map<string, string>();
+    const ids = [...new Set([...scheduled, ...actual.keys()])];
+    if (ids.length) {
+      const [primary, extra] = await Promise.all([
+        pages((a, b) =>
+          supabase
+            .from("students")
+            .select("id,batch_id")
+            .eq("status", "active")
+            .eq("approval_status", "approved")
+            .in("batch_id", ids)
+            .order("id")
+            .range(a, b),
+        ),
+        pages((a, b) =>
+          supabase
+            .from("student_batches")
+            .select("batch_id,student:students!inner(id,status,approval_status)")
+            .in("batch_id", ids)
+            .eq("student.status", "active")
+            .eq("student.approval_status", "approved")
+            .order("batch_id")
+            .order("student_id")
+            .range(a, b),
+        ),
+      ]);
+      for (const id of ids) {
+        const expected = new Set(primary.filter((r) => r.batch_id === id).map((r) => r.id));
+        for (const r of extra) if (r.batch_id === id && r.student) expected.add(r.student.id);
+        const p = attendanceProgress(expected, actual.get(id) ?? new Set());
+        progress.set(id, p.count + "/" + p.total);
+        if (p.complete) marked.set(id, p.count);
+      }
+    }
+    return { scheduled, marked, slots: slotInfo, progress };
   },
   async listForBatchDate(batchId: string, date: string) {
     const { data, error } = await supabase
@@ -591,7 +642,14 @@ export const attendanceApi = {
       if (!r.student) continue;
       let g = map.get(r.student.id);
       if (!g) {
-        g = { date: r.date, student: r.student, absentIds: [], absentBatches: [], presentBatches: [], notified: true };
+        g = {
+          date: r.date,
+          student: r.student,
+          absentIds: [],
+          absentBatches: [],
+          presentBatches: [],
+          notified: true,
+        };
         map.set(r.student.id, g);
       }
       const name = r.batch?.name ?? "class";
@@ -627,10 +685,7 @@ export const dashboardApi = {
         .from("students")
         .select("id", { count: "exact", head: true })
         .eq("approval_status", "approved")
-        .gte(
-          "admission_date",
-          new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10),
-        ),
+        .gte("admission_date", periods().monthStart),
     ]);
     const rows = pendingFees.data ?? [];
     const outstanding = rows.reduce((sum, f) => sum + outstandingOf(f), 0);
@@ -646,14 +701,7 @@ export const dashboardApi = {
 
   /** Everything the rebuilt dashboard needs, in one round trip. */
   async overview() {
-    const now = new Date();
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
-    const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1)
-      .toISOString()
-      .slice(0, 10);
-    const dow = now.getDay();
-
+    const { today, monthStart } = periods();
     const [
       studentsCount,
       activeBatches,
@@ -671,11 +719,7 @@ export const dashboardApi = {
         .eq("status", "active")
         .eq("approval_status", "approved"),
       supabase.from("batches").select("id", { count: "exact", head: true }).eq("status", "active"),
-      supabase
-        .from("fees")
-        .select(
-          "id, amount, amount_paid, status, due_date, paid_date, student:students(id, full_name, parent_phone, phone)",
-        ),
+      supabase.rpc("office_totals"),
       supabase
         .from("students")
         .select("id", { count: "exact", head: true })
@@ -691,7 +735,14 @@ export const dashboardApi = {
         .eq("approval_status", "enquiry")
         .gte("created_at", monthStart),
       supabase.from("timetable_published").select("batch_id").eq("date", today),
-      supabase.from("attendance").select("status, batch_id, student_id").eq("date", today),
+      pages((a, b) =>
+        supabase
+          .from("attendance")
+          .select("status,batch_id,student_id")
+          .eq("date", today)
+          .order("id")
+          .range(a, b),
+      ),
       supabase
         .from("tests")
         .select("id, title, date, batch:batches(name)")
@@ -700,52 +751,23 @@ export const dashboardApi = {
         .limit(5),
     ]);
 
-    const rows = feeRows.data ?? [];
-    const live = rows.filter(isLiveBill);
-    const billed = live.reduce((s, f) => s + Number(f.amount), 0);
-    const outstanding = live.reduce((s, f) => s + outstandingOf(f), 0);
-    const collected = rows.reduce((s, f) => s + Number(f.amount_paid ?? 0), 0);
-    const collectedThisMonth = rows
-      .filter((f) => (f.paid_date ?? "") >= monthStart)
-      .reduce((s, f) => s + Number(f.amount_paid ?? 0), 0);
-    const collectedLastMonth = rows
-      .filter((f) => (f.paid_date ?? "") >= lastMonthStart && (f.paid_date ?? "") < monthStart)
-      .reduce((s, f) => s + Number(f.amount_paid ?? 0), 0);
-
-    const ageing = { current: 0, d30: 0, d60: 0 };
-    const defaulters: { id: string; name: string; phone: string | null; due: number }[] = [];
-    for (const f of live) {
-      const due = outstandingOf(f);
-      if (due <= 0) continue;
-      const days = f.due_date
-        ? Math.floor((now.getTime() - new Date(f.due_date).getTime()) / 86400000)
-        : 0;
-      if (days <= 30) ageing.current += due;
-      else if (days <= 60) ageing.d30 += due;
-      else ageing.d60 += due;
-      const s = f.student as {
-        id?: string;
-        full_name?: string;
-        parent_phone?: string | null;
-        phone?: string | null;
-      } | null;
-      if (s?.id) {
-        const found = defaulters.find((d) => d.id === s.id);
-        if (found) found.due += due;
-        else
-          defaulters.push({
-            id: s.id,
-            name: s.full_name ?? "Student",
-            phone: s.parent_phone ?? s.phone ?? null,
-            due,
-          });
-      }
-    }
-    defaulters.sort((a, b) => b.due - a.due);
-
-    const att = attendanceToday.data ?? [];
+    for (const result of [
+      studentsCount,
+      activeBatches,
+      monthAdmissions,
+      pendingApps,
+      enquiryCount,
+      slots,
+      upcomingTests,
+    ])
+      if (result.error) throw result.error;
+    const money = orThrow(feeRows) as {
+      outstanding: number;
+      collectedThisMonth: number;
+      recovery: ReturnType<typeof recovery>;
+    };
+    const att = attendanceToday;
     const batchesToday = new Set((slots.data ?? []).map((s) => s.batch_id).filter(Boolean));
-    const markedBatches = new Set(att.map((a) => a.batch_id).filter(Boolean));
 
     return {
       students: studentsCount.count ?? 0,
@@ -753,19 +775,11 @@ export const dashboardApi = {
       newThisMonth: monthAdmissions.count ?? 0,
       pendingApprovals: pendingApps.count ?? 0,
       enquiriesThisMonth: enquiryCount.count ?? 0,
-      money: {
-        billed,
-        outstanding,
-        collected,
-        collectedThisMonth,
-        collectedLastMonth,
-        ageing,
-        defaulters: defaulters.slice(0, 5),
-      },
+      money,
       today: {
         classes: (slots.data ?? []).length,
         batchesScheduled: batchesToday.size,
-        batchesMarked: [...markedBatches].filter((b) => batchesToday.has(b)).length,
+
         present: att.filter((a) => a.status === "present").length,
         absent: att.filter((a) => a.status === "absent").length,
       },
@@ -817,7 +831,11 @@ export const timetableApi = {
       .eq("date", date)
       .order("start_time");
     if (error) throw error;
-    return (data ?? []).map((s) => ({ ...s, created_at: "created_at" in s ? s.created_at : s.published_at, updated_at: "updated_at" in s ? s.updated_at : s.published_at }));
+    return (data ?? []).map((s) => ({
+      ...s,
+      created_at: "created_at" in s ? s.created_at : s.published_at,
+      updated_at: "updated_at" in s ? s.updated_at : s.published_at,
+    }));
   },
   async create(input: TimetableSlotInsert) {
     return orThrow(await supabase.from("timetable_slots").insert(input).select().single());
@@ -891,14 +909,16 @@ export const userRolesApi = {
     return (profiles ?? []).map((p) => ({ ...p, roles: byUser.get(p.id) ?? [] }));
   },
   async addRole(user_id: string, role: AppRole) {
-    const { data: institute_id, error: instituteError } = await supabase.rpc("current_institute_id");
+    const { data: institute_id, error: instituteError } =
+      await supabase.rpc("current_institute_id");
     if (instituteError) throw instituteError;
     if (!institute_id) throw new Error("Select an institute before assigning a role.");
     const { error } = await supabase.from("user_roles").insert({ user_id, role, institute_id });
     if (error) throw error;
   },
   async removeRole(user_id: string, role: AppRole) {
-    const { data: institute_id, error: instituteError } = await supabase.rpc("current_institute_id");
+    const { data: institute_id, error: instituteError } =
+      await supabase.rpc("current_institute_id");
     if (instituteError) throw instituteError;
     if (!institute_id) throw new Error("Select an institute before removing a role.");
     const { error } = await supabase

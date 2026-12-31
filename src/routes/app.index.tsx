@@ -1,3 +1,4 @@
+import { Activation } from "@/components/app/activation";
 import { useFeatures } from "@/hooks/use-features";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { todayISO } from "@/lib/dates";
@@ -28,13 +29,17 @@ function DashboardPage() {
   const showMoney = canAccess("fees", roles);
   const { isOn } = useFeatures();
   const showMessages = canAccess("messages", roles);
-  const { data, isLoading } = useQuery({
-    queryKey: ["dashboard-summary"],
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ["dashboard-summary", todayISO()],
     queryFn: () => dashboardApi.overview(),
   });
 
   const todayIso = todayISO();
-  const { data: dayStatus } = useQuery({
+  const {
+    data: dayStatus,
+    isError: statusError,
+    refetch: retryStatus,
+  } = useQuery({
     queryKey: ["attendance-day-status", todayIso],
     queryFn: () => attendanceApi.dayStatus(todayIso),
   });
@@ -58,8 +63,28 @@ function DashboardPage() {
   const institute = getInstitute().name || "your institute";
   const money = data?.money;
   const today = data?.today;
-  const unmarked = Math.max(0, (today?.batchesScheduled ?? 0) - (today?.batchesMarked ?? 0));
-  const dash = isLoading ? "—" : null;
+  const scheduled = dayStatus?.scheduled.size ?? 0;
+  const unmarked = [...(dayStatus?.scheduled ?? [])].filter(
+    (id) => !dayStatus?.marked.has(id),
+  ).length;
+  if (isError || statusError)
+    return (
+      <PageBody>
+        <p role="alert">
+          Summary unavailable.{" "}
+          <button
+            className="underline"
+            onClick={() => {
+              void refetch();
+              void retryStatus();
+            }}
+          >
+            Retry
+          </button>
+        </p>
+      </PageBody>
+    );
+  const dash = isLoading || !dayStatus ? "—" : null;
 
   return (
     <>
@@ -69,7 +94,6 @@ function DashboardPage() {
         description={`${institute} · ${formatDate(new Date())}`}
       />
       <PageBody>
-
         {/* Four plain stats — same card treatment as the rest of the app. */}
         <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatCard
@@ -79,13 +103,15 @@ function DashboardPage() {
           />
           <StatCard
             label="Attendance today"
-            value={dash ?? `${today?.batchesMarked ?? 0}/${today?.batchesScheduled ?? 0}`}
+            value={dash ?? `${scheduled - unmarked}/${scheduled}`}
             sub={
               pendingNames.length > 0
                 ? `Left: ${pendingNames.join(", ")}`
                 : unmarked > 0
                   ? `${unmarked} batch${unmarked === 1 ? "" : "es"} left`
-                  : "All marked"
+                  : scheduled
+                    ? "All marked"
+                    : "No scheduled classes"
             }
             to="/app/attendance"
             search={attSearch}
@@ -94,7 +120,17 @@ function DashboardPage() {
           <StatCard
             label="Absent today"
             value={dash ?? String(today?.absent ?? 0)}
-            sub={today?.absent ? "Absent" : "All present"}
+            sub={
+              !dayStatus
+                ? "Loading register"
+                : !scheduled
+                  ? "No scheduled classes"
+                  : unmarked
+                    ? "Register incomplete"
+                    : today?.absent
+                      ? "Absent"
+                      : "No recorded absences"
+            }
             to="/app/attendance"
             tone={(today?.absent ?? 0) > 0 ? "danger" : "default"}
           />
@@ -115,6 +151,30 @@ function DashboardPage() {
           )}
         </section>
 
+        {showMoney && money && (
+          <Panel title="Collections">
+            <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+              {Object.entries({
+                Overdue: money.recovery.overdue,
+                "Due today": money.recovery.dueNow,
+                "Next 7 days": money.recovery.week,
+                Later: money.recovery.future,
+              }).map(([label, n]) => (
+                <Link key={label} to="/app/fees">
+                  {label}
+                  <strong className="block text-base">{inr(n)}</strong>
+                </Link>
+              ))}
+            </div>
+            <p className="mt-2 text-xs">
+              {money.recovery.students} students with a balance · {inr(money.recovery.unscheduled)}{" "}
+              without a due date
+            </p>
+          </Panel>
+        )}
+        {data && roles.some((r) => ["owner", "admin"].includes(r)) && (
+          <Activation students={data.students} batches={data.batches} />
+        )}
         {/* Anything waiting on a human. */}
         <Panel title="Needs you" className="mt-4">
           <div className="space-y-2">
@@ -135,10 +195,10 @@ function DashboardPage() {
             {showMoney ? (
               <ActionRow
                 icon={Wallet}
-                label="Parents with dues"
-                count={money?.defaulters.filter((d) => d.due > 0).length ?? 0}
+                label="Students with overdue fees"
+                count={money?.recovery.past ?? 0}
                 to="/app/fees"
-                tone={(money?.defaulters.length ?? 0) > 0 ? "warning" : "default"}
+                tone={(money?.recovery.past ?? 0) > 0 ? "warning" : "default"}
               />
             ) : null}
             <ActionRow

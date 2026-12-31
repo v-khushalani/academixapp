@@ -1,3 +1,6 @@
+import { OfficeDesk } from "@/components/app/office-desk";
+import { events } from "@/lib/api/office";
+import { indiaDay } from "@/lib/office";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -50,7 +53,12 @@ function FeesPage() {
   const refresh = useRefreshLinked();
   const { roles } = useAuth();
   const canWrite = can("fees:write", roles);
-  const { data = [], isLoading } = useQuery({ queryKey: ["fees"], queryFn: () => feesApi.list() });
+  const {
+    data = [],
+    isLoading,
+    isError: billError,
+    refetch: retryBills,
+  } = useQuery({ queryKey: ["fees"], queryFn: () => feesApi.list() });
   const [status, setStatus] = useState("all");
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState<Row | null>(null);
@@ -75,8 +83,15 @@ function FeesPage() {
   const outstanding = live.reduce((a, b) => a + outstandingOf(b), 0);
   const collected = data.reduce((a, b) => a + Number(b.amount_paid), 0);
   const overdue = live.filter((f) => isOverdue(f)).length;
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const paidToday = data.filter((f) => f.paid_date === todayIso);
+  const todayIso = indiaDay();
+  const {
+    data: paidToday = [],
+    isError: paymentError,
+    isLoading: paymentLoading,
+  } = useQuery({
+    queryKey: ["office-events", todayIso],
+    queryFn: () => events(todayIso, todayIso),
+  });
   const collectedToday = paidToday.reduce((a, b) => a + Number(b.amount_paid), 0);
   const chaseRows = live
     .filter((f) => outstandingOf(f) > 0 && feeFollowUpState(f) !== "none")
@@ -285,7 +300,9 @@ function FeesPage() {
     // Look up parent_phone if not on relation
     const { data: student } = await supabase
       .from("students")
-      .select("father_phone, mother_phone, parent_phone, phone, preferred_contact, parent_name, full_name, batch:batches(name)")
+      .select(
+        "father_phone, mother_phone, parent_phone, phone, preferred_contact, parent_name, full_name, batch:batches(name)",
+      )
       .eq("id", r.student_id)
       .maybeSingle();
     const s = student as {
@@ -318,7 +335,7 @@ function FeesPage() {
       amount_paid: inr(Number(r.amount_paid)),
       amount_due: inr(Number(r.amount) - Number(r.amount_paid)),
       due_date: formatDate(r.due_date),
-      paid_date: r.paid_date ?? new Date().toISOString().slice(0, 10),
+      paid_date: r.paid_date ?? indiaDay(),
       receipt_no: r.receipt_no ?? "—",
       academy_name: getInstitute().name,
     });
@@ -328,7 +345,7 @@ function FeesPage() {
         kind: isPaid ? "fee_receipt" : "fee_reminder",
         title: isPaid ? "Fee receipt" : "Fee reminder",
         message: msg,
-        status: ok ? "sent" : "failed",
+        status: ok ? "draft" : "failed",
         recipient_name: s?.full_name ?? null,
         recipient_phone: phone,
         student_id: r.student_id,
@@ -339,15 +356,27 @@ function FeesPage() {
     return ok;
   }
 
+  if (billError)
+    return (
+      <PageBody>
+        <p role="alert">
+          Fee ledger unavailable. <Button onClick={() => retryBills()}>Retry</Button>
+        </p>
+      </PageBody>
+    );
   return (
     <>
       <PageHeader
         title="Fees"
-        
         actions={
           <div className="flex gap-2">
             {chaseRows.length > 0 && (
-              <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setQueueOpen(true)}>
+              <Button
+                size="sm"
+                variant="outline"
+                className="gap-1.5"
+                onClick={() => setQueueOpen(true)}
+              >
                 <MessageCircle className="h-4 w-4 text-success" />
                 Remind {chaseRows.length}
               </Button>
@@ -371,15 +400,20 @@ function FeesPage() {
           <KpiCard label="Outstanding" value={inr(outstanding)} icon={Wallet} tone="warning" />
           <KpiCard
             label="Collected today"
-            value={inr(collectedToday)}
+            value={paymentError ? "Unavailable" : paymentLoading ? "…" : inr(collectedToday)}
             icon={Wallet}
             tone="success"
-            hint={`${paidToday.length} bill(s) · ${inr(collected)} all-time`}
+            hint={`${paidToday.length} entries · ${inr(collected)} all-time`}
           />
           <KpiCard label="Overdue" value={overdue} icon={Bell} tone="danger" />
         </div>
+        {canWrite && <OfficeDesk rows={data} collect={openCollect} />}
         {ledgerOn && (
-          <Tabs value={tab} onValueChange={(v) => setView(v as "ledger" | "bills")} className="mt-6">
+          <Tabs
+            value={tab}
+            onValueChange={(v) => setView(v as "ledger" | "bills")}
+            className="mt-6"
+          >
             <TabsList>
               <TabsTrigger value="ledger">Student &amp; batch ledger</TabsTrigger>
               <TabsTrigger value="bills">Installment bills</TabsTrigger>
@@ -446,7 +480,6 @@ function FeesPage() {
         open={queueOpen}
         onOpenChange={setQueueOpen}
         title="Fee reminder queue"
-        
         items={chaseRows.map((r) => ({
           id: r.id,
           name: r.student?.full_name ?? "Student",

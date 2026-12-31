@@ -39,7 +39,9 @@ export function toNumber(text: string): number {
 /** Sum of one column of the desktop data table (values may be currency strings). */
 export async function sumColumn(page: Page, headerLabel: string): Promise<number> {
   const headers = await page.locator("table thead th").allInnerTexts();
-  const idx = headers.findIndex((h) => h.trim().toLowerCase().startsWith(headerLabel.toLowerCase()));
+  const idx = headers.findIndex((h) =>
+    h.trim().toLowerCase().startsWith(headerLabel.toLowerCase()),
+  );
   expect(idx, `column "${headerLabel}" not found in [${headers.join(", ")}]`).toBeGreaterThan(-1);
   const cells = await page.locator(`table tbody tr td:nth-child(${idx + 1})`).allInnerTexts();
   return cells.reduce((a, c) => a + toNumber(c), 0);

@@ -69,7 +69,7 @@ const FAQ = [
 const TERM_PERKS: Record<Term, string> = {
   1: "Cancel or export any time",
   3: "Price locked for 3 years · free data migration",
-  5: "Price locked for 5 years · priority WhatsApp support · every new module free",
+  5: "Price locked for 5 years · priority WhatsApp support",
 };
 
 function Mark({ v }: { v: FeatureValue | undefined }) {
@@ -174,7 +174,7 @@ function PricingPage() {
             aria-label="Billing term"
             className="inline-flex rounded-full border border-border bg-card p-1"
           >
-            {TERMS.map((t) => (
+            {TERMS.filter((t) => t.years !== 5).map((t) => (
               <button
                 key={t.years}
                 type="button"
@@ -226,8 +226,10 @@ function PricingPage() {
                   className="mt-6 w-full"
                   variant={p.highlight ? "default" : "outline"}
                 >
-                  {p.contact_only ? (
-                    <a href="mailto:hello@academix.website?subject=Academix%20walkthrough">
+                  {p.contact_only || paid ? (
+                    <a
+                      href={`mailto:hello@academix.website?subject=${encodeURIComponent(p.name + " · " + term + " year(s) · pricing page")}`}
+                    >
                       Book a 10-min walkthrough
                     </a>
                   ) : (
@@ -245,8 +247,7 @@ function PricingPage() {
         </div>
 
         <p className="mt-4 text-center text-xs text-muted-foreground">
-          No setup fee · No commission on your fees · Founding offer: the first 100 institutes keep
-          their rate for life
+          No setup fee · No commission on your fees
         </p>
 
         <div className="mt-12">
@@ -293,39 +294,6 @@ function PricingPage() {
               </tbody>
             </table>
           </div>
-        </div>
-
-        <div className="mt-12 overflow-x-auto rounded-xl border border-border bg-card">
-          <table className="w-full min-w-[520px] text-sm">
-            <caption className="px-4 pt-4 text-left text-lg font-semibold tracking-tight">
-              How that compares
-            </caption>
-            <thead>
-              <tr className="text-xs uppercase tracking-wide text-muted-foreground">
-                <th className="px-4 py-3 text-left font-semibold">Software</th>
-                <th className="px-4 py-3 text-left font-semibold">Typical price</th>
-                <th className="px-4 py-3 text-left font-semibold">Setup fee</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[
-                ["Academix", "Flat, from ₹0 a year", "None"],
-                ["Teachmint", "Free app, paid quote for fees & attendance", "—"],
-                ["Classplus", "₹2,000+ a month plus a cut of your fees", "₹15,000–20,000"],
-                ["MyClassCampus", "₹80–150 per student a year", "₹10,000–25,000"],
-                ["Fedena", "₹80–150 per student a year", "₹5,000–10,000"],
-              ].map(([a, b, c]) => (
-                <tr key={a} className="border-t border-border/70">
-                  <td className="px-4 py-2.5 text-xs font-medium">{a}</td>
-                  <td className="px-4 py-2.5 text-xs text-muted-foreground">{b}</td>
-                  <td className="px-4 py-2.5 text-xs text-muted-foreground">{c}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="px-4 pb-4 pt-2 text-[11px] text-muted-foreground">
-            Publicly listed rates as of August 2026; ask each vendor for a current quote.
-          </p>
         </div>
 
         <dl className="mt-12 grid gap-3 sm:grid-cols-2">

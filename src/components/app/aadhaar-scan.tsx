@@ -60,9 +60,12 @@ export function AadhaarScan({ value, onVerified, onSkip }: Props) {
   const [cameraHint, setCameraHint] = useState("");
   const [torchOn, setTorchOn] = useState(false);
   const [hasTorch, setHasTorch] = useState(false);
-  const [zoom, setZoom] = useState<{ min: number; max: number; step: number; value: number } | null>(
-    null,
-  );
+  const [zoom, setZoom] = useState<{
+    min: number;
+    max: number;
+    step: number;
+    value: number;
+  } | null>(null);
   const [manual, setManual] = useState(false);
   const [number, setNumber] = useState("");
 
@@ -179,15 +182,19 @@ export function AadhaarScan({ value, onVerified, onSkip }: Props) {
       } catch {
         /* device doesn't support these hints — default stream is fine */
       }
-      const caps = (
-        t?.getCapabilities?.() as (MediaTrackCapabilities & {
-          torch?: boolean;
-          zoom?: { min: number; max: number; step: number };
-        }) | undefined
-      ) ?? undefined;
+      const caps =
+        (t?.getCapabilities?.() as
+          | (MediaTrackCapabilities & {
+              torch?: boolean;
+              zoom?: { min: number; max: number; step: number };
+            })
+          | undefined) ?? undefined;
       setHasTorch(Boolean(caps?.torch));
       if (caps?.zoom && caps.zoom.max > caps.zoom.min) {
-        const start = Math.min(caps.zoom.max, caps.zoom.min + (caps.zoom.max - caps.zoom.min) * 0.2);
+        const start = Math.min(
+          caps.zoom.max,
+          caps.zoom.min + (caps.zoom.max - caps.zoom.min) * 0.2,
+        );
         setZoom({
           min: caps.zoom.min,
           max: caps.zoom.max,
@@ -338,7 +345,7 @@ export function AadhaarScan({ value, onVerified, onSkip }: Props) {
           <Check className="h-4 w-4" />
           {value.source === "manual"
             ? "Continuing without Aadhaar"
-            : `Aadhaar ${value.source === "qr" ? "verified" : "recorded"} — XXXX XXXX ${value.profile.last4 || "••••"}`}
+            : `Aadhaar ${value.source === "qr" ? "imported" : "recorded"} — XXXX XXXX ${value.profile.last4 || "••••"}`}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
           {value.source === "qr"

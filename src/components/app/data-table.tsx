@@ -52,16 +52,24 @@ export function DataTable<T extends { id: string | number }>({
 
   const filtered = useMemo(() => {
     const norm = (v: string) =>
-      v.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9\u0900-\u097f]+/g, " ").trim();
+      v
+        .normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9\p{Script=Devanagari}]+/gu, " ")
+        .trim();
     const words = norm(q).split(" ").filter(Boolean);
     if (!words.length) return rows;
     const keys = searchKeys ?? columns.map((c) => c.key);
     return rows.filter((r) => {
-      const hay = " " + keys
-        .map((k) => (r as Record<string, unknown>)[k as string])
-        .filter((v) => v != null)
-        .map((v) => norm(String(v)))
-        .join(" ") + " ";
+      const hay =
+        " " +
+        keys
+          .map((k) => (r as Record<string, unknown>)[k as string])
+          .filter((v) => v != null)
+          .map((v) => norm(String(v)))
+          .join(" ") +
+        " ";
       const compact = hay.replace(/ /g, "");
       return words.every((w) => hay.includes(w) || compact.includes(w));
     });
@@ -162,7 +170,9 @@ export function DataTable<T extends { id: string | number }>({
               <div className="min-w-0 break-words text-sm font-medium text-foreground">
                 {columns[0]?.cell
                   ? columns[0].cell(r)
-                  : columns[0] ? ((r as Record<string, unknown>)[columns[0].key] as ReactNode) : null}
+                  : columns[0]
+                    ? ((r as Record<string, unknown>)[columns[0].key] as ReactNode)
+                    : null}
               </div>
               <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5">
                 {columns.slice(1).map((c) => (
